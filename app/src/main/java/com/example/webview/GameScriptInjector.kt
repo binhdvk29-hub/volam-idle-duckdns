@@ -82,14 +82,29 @@ object GameScriptInjector {
 
                 if (window.__isUserTouching) return "USER_TOUCHING";
 
-                // 0. Nếu đang tải tài nguyên khởi động (#appLoading đang hiện), chờ
+                // 0. Nếu đang tải tài nguyên khởi động (#appLoading đang hiện): thử lại tối đa 2 lần, nếu vẫn kẹt vài tài nguyên lẻ thì mở khoá vào game
                 const loading = document.getElementById('appLoading');
                 if (loading && !loading.hidden && loading.style.display !== 'none') {
                     const retryBtn = loading.querySelector('button:not([hidden])');
-                    if (retryBtn && now - (window.__vlLastRetryClickMs || 0) > 8000) {
+                    if (retryBtn && now - (window.__vlLastRetryClickMs || 0) > 4000) {
                         window.__vlLastRetryClickMs = now;
-                        retryBtn.click();
-                        return "CLICKED_LOADING_RETRY";
+                        const cnt = (loading.querySelector('[data-loading-count]')?.textContent || '').trim();
+                        const lbl = (loading.querySelector('[data-loading-label]')?.textContent || '').trim();
+                        const tries = (window.__vlLoadingRetryCount || 0) + 1;
+                        window.__vlLoadingRetryCount = tries;
+                        if (tries <= 2 || !/Chưa tải được/i.test(lbl) || /^0\//.test(cnt)) {
+                            retryBtn.click();
+                            return "CLICKED_LOADING_RETRY_" + tries;
+                        }
+                        if (window.localGameLoading && typeof window.localGameLoading.finish === 'function') {
+                            window.localGameLoading.finish();
+                        }
+                        loading.hidden = true;
+                        loading.style.display = 'none';
+                        if (window.AndroidBridge && window.AndroidBridge.onGameLog) {
+                            window.AndroidBridge.onGameLog(tabIdx, "⚠️ Bỏ qua tài nguyên lỗi (" + cnt + ") để vào game");
+                        }
+                        return "BYPASSED_STUCK_LOADING";
                     }
                     return "LOADING";
                 }
