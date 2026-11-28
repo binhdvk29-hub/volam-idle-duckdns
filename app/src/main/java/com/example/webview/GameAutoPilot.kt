@@ -62,7 +62,9 @@ data class TowerMainSkill(
     val sectKey: String,
     val sectLabel: String,
     val displayName: String,
-    val combatStyle: String
+    val combatStyle: String,
+    val tier: Int = 90,
+    val isSupport: Boolean = false
 )
 
 data class TrainingMapOption(
@@ -323,6 +325,58 @@ data class AutoConfig(
             TowerMainSkill("huyen am tram", "ngu doc", "Ngũ Độc", "Huyền Âm Trảm", ORBIT_RANGED)
         )
 
+        val ALL_120_SKILLS: List<TowerMainSkill> = listOf(
+            TowerMainSkill("dao hu thien", "thien vuong", "Thiên Vương Bang", "Đảo Hư Thiên", ORBIT_RANGED, 120, true),
+            TowerMainSkill("dai thua nhu lai chu", "thieu lam", "Thiếu Lâm", "Đại Thừa Như Lai Chú", ORBIT_RANGED, 120, true),
+            TowerMainSkill("me anh tung", "duong mon", "Đường Môn", "Mê Ảnh Tung", ORBIT_RANGED, 120, true),
+            TowerMainSkill("hap tinh yem", "ngu doc", "Ngũ Độc", "Hấp Tinh Yểm", ORBIT_RANGED, 120, true),
+            TowerMainSkill("be nguyet phat tran", "nga mi", "Nga Mi", "Bế Nguyệt Phất Trần", ORBIT_RANGED, 120, true),
+            TowerMainSkill("ngu tuyet an", "thuy yen", "Thuý Yên", "Ngự Tuyết Ẩn", ORBIT_RANGED, 120, true),
+            TowerMainSkill("hon thien khi cong", "cai bang", "Cái Bang", "Hỗn Thiên Khí Công", ORBIT_RANGED, 120, true),
+            TowerMainSkill("ma am phe phach", "thien nhan", "Thiên Nhẫn", "Ma Âm Phệ Phách", ORBIT_RANGED, 120, true),
+            TowerMainSkill("xuat u bat nhiem", "vo dang", "Võ Đang", "Xuất Ứ Bất Nhiễm", ORBIT_RANGED, 120, true),
+            TowerMainSkill("luong nghi chan khi", "con lon", "Côn Lôn", "Lưỡng Nghi Chân Khí", ORBIT_RANGED, 120, true)
+        )
+
+        val ALL_150_SKILLS: List<TowerMainSkill> = listOf(
+            // Thiếu Lâm
+            TowerMainSkill("dai luc kim cang chuong", "thieu lam", "Thiếu Lâm", "Đại Lực Kim Cang Chưởng [150]", ORBIT_MELEE, 150, false),
+            TowerMainSkill("vi da hien xu", "thieu lam", "Thiếu Lâm", "Vi Đà Hiến Xử [150]", ORBIT_RANGED, 150, false),
+            TowerMainSkill("tam gioi quy thien", "thieu lam", "Thiếu Lâm", "Tam Giới Quy Thiền [150]", ORBIT_RANGED, 150, false),
+            // Thiên Vương Bang
+            TowerMainSkill("hao hung tram", "thien vuong", "Thiên Vương Bang", "Hào Hùng Trảm [150]", ORBIT_MELEE, 150, false),
+            TowerMainSkill("tung hoanh bat hoang", "thien vuong", "Thiên Vương Bang", "Tung Hoành Bát Hoang [150]", ORBIT_MELEE, 150, false),
+            TowerMainSkill("ba vuong tam kim", "thien vuong", "Thiên Vương Bang", "Bá Vương Tạm Kim [150]", ORBIT_MELEE, 150, false),
+            // Đường Môn
+            TowerMainSkill("vo anh xuyen", "duong mon", "Đường Môn", "Vô Ảnh Xuyên [150]", ORBIT_RANGED, 150, false),
+            TowerMainSkill("thiet lien tu sat", "duong mon", "Đường Môn", "Thiết Liên Tứ Sát [150]", ORBIT_RANGED, 150, false),
+            TowerMainSkill("can khon nhat trich", "duong mon", "Đường Môn", "Càn Khôn Nhất Trịch [150]", ORBIT_RANGED, 150, false),
+            // Ngũ Độc
+            TowerMainSkill("hinh tieu cot lap", "ngu doc", "Ngũ Độc", "Hình Tiêu Cốt Lập [150]", ORBIT_RANGED, 150, false),
+            TowerMainSkill("u hon phe anh", "ngu doc", "Ngũ Độc", "U Hồn Phệ Ảnh [150]", ORBIT_RANGED, 150, false),
+            // Nga Mi
+            TowerMainSkill("kiem hoa van tinh", "nga mi", "Nga Mi", "Kiếm Hoa Vãn Tinh [150]", ORBIT_RANGED, 150, false),
+            TowerMainSkill("bang vu lac tinh", "nga mi", "Nga Mi", "Băng Vũ Lạc Tinh [150]", ORBIT_MELEE, 150, false),
+            TowerMainSkill("ngoc tuyen tam kinh", "nga mi", "Nga Mi", "Ngọc Tuyền Tâm Kinh [150]", ORBIT_RANGED, 150, false),
+            // Thuý Yên
+            TowerMainSkill("bang tuoc hoat ky", "thuy yen", "Thuý Yên", "Băng Tước Hoạt Kỳ [150]", ORBIT_RANGED, 150, false),
+            TowerMainSkill("thuy anh man tu", "thuy yen", "Thuý Yên", "Thủy Anh Man Tú [150]", ORBIT_RANGED, 150, false),
+            // Cái Bang
+            TowerMainSkill("thoi thang luc long", "cai bang", "Cái Bang", "Thời Thặng Lục Long [150]", ORBIT_RANGED, 150, false),
+            TowerMainSkill("bong huynh luoc dia", "cai bang", "Cái Bang", "Bổng Huýnh Lược Địa [150]", ORBIT_RANGED, 150, false),
+            // Thiên Nhẫn
+            TowerMainSkill("giang hai no lan", "thien nhan", "Thiên Nhẫn", "Giang Hải Nộ Lan [150]", ORBIT_MELEE, 150, false),
+            TowerMainSkill("tat hoa lieu nguyen", "thien nhan", "Thiên Nhẫn", "Tật Hỏa Liệu Nguyên [150]", ORBIT_RANGED, 150, false),
+            // Võ Đang
+            TowerMainSkill("tao hoa thai thanh", "vo dang", "Võ Đang", "Tạo Hóa Thái Thanh [150]", ORBIT_RANGED, 150, false),
+            TowerMainSkill("kiem thuy tinh ha", "vo dang", "Võ Đang", "Kiếm Thùy Tinh Hà [150]", ORBIT_RANGED, 150, false),
+            // Côn Lôn
+            TowerMainSkill("cuu thien cuong phong", "con lon", "Côn Lôn", "Cửu Thiên Cương Phong [150]", ORBIT_RANGED, 150, false),
+            TowerMainSkill("thien loi chan nhac", "con lon", "Côn Lôn", "Thiên Lôi Chấn Nhạc [150]", ORBIT_RANGED, 150, false)
+        )
+
+        val ALL_COMBAT_SKILLS: List<TowerMainSkill> = ALL_9X_SKILLS + ALL_150_SKILLS
+
         fun normalizeTextKey(raw: String?): String {
             if (raw.isNullOrBlank()) return ""
             val nfd = java.text.Normalizer.normalize(raw.lowercase().trim(), java.text.Normalizer.Form.NFD)
@@ -357,7 +411,7 @@ data class AutoConfig(
 
         fun skills9xForSect(sectRaw: String?): List<TowerMainSkill> {
             val key = normalizeSectKey(sectRaw) ?: return emptyList()
-            return ALL_9X_SKILLS.filter { it.sectKey == key }
+            return ALL_COMBAT_SKILLS.filter { it.sectKey == key }
         }
 
         fun findMainSkill(rawSkill: String?): TowerMainSkill? {
@@ -2045,7 +2099,131 @@ class GameAutoPilot(
   };
 
   async function api(act, arg, ms) {
+    var v622ReadSave = function () {
+      try {
+        var slotStr = sessionStorage.getItem('jxidle_in') || localStorage.getItem('jxidle_slot') || '0';
+        var slot = parseInt(slotStr, 10) || 0;
+        var key = slot === 0 ? 'jxidle' : ('jxidle_' + (slot + 1));
+        var raw = localStorage.getItem(key) || localStorage.getItem('jxidle');
+        if (!raw) return null;
+        var parsed = JSON.parse(raw);
+        return (parsed && typeof parsed.d === 'string') ? JSON.parse(parsed.d) : parsed;
+      } catch (e) { return null; }
+    };
+    var v622Direct = async function () {
+      arg = arg || {};
+      if (act === 'k2k' || act === 'khan' || act === 'muaLb' || act === 'pdl') {
+        return { ok: false, why: 'unsupported_v622' };
+      }
+      if (act === 'info') {
+        var s = v622ReadSave() || {};
+        var dtObj = s.dt || {};
+        var today = dtObj.today | 0;
+        var maxDt = 200;
+        var inv = Array.isArray(s.inv) ? s.inv : [];
+        var countItem = function (re) {
+          var c = 0;
+          for (var i = 0; i < inv.length; i++) {
+            var it = inv[i];
+            if (!it) continue;
+            var nm = String(it.n || it.name || it.id || '');
+            if (re.test(nm)) c += (it.q || it.qty || it.cnt || 1) | 0;
+          }
+          return c;
+        };
+        var dm = readDomModeFallback() || s.mode || 'farm';
+        var stLbl = (document.getElementById('stageLbl')?.textContent || '').toLowerCase();
+        var lvNum = parseInt((document.getElementById('lv')?.textContent || ''), 10) || (s.lvl | 0) || 1;
+        return {
+          ok: true,
+          lvl: lvNum,
+          mode: dm,
+          dt: { today: today, max: maxDt, con: Math.max(0, maxDt - today), du: today >= maxDt, auto: !!(dtObj.auto || s.autoDt) },
+          autoLdt: !!(s.autoLdt || dtObj.autoLdt),
+          autoSt: !!(s.autoSt),
+          ldt: countItem(/lệnh bài dã tẩu|lbdt|ldt/i),
+          lb: countItem(/lệnh bài sát thủ|satthu/i),
+          knb: (s.knb | 0),
+          fd: ((s.rw && s.rw.fd) | 0),
+          dg: /phó bản|dược vương|thiên bảo|hoàng lăng|boss tuần|phong lăng/i.test(stLbl),
+          tower: /tháp|tầng/i.test(stLbl) || isInTowerNow(),
+          sat: /sát thủ/i.test(stLbl),
+          dead: false
+        };
+      }
+      if (act === 'cheDo') {
+        var target = String(arg.mode || 'farm');
+        var mswBtn = document.getElementById('mswBtn');
+        var mswMenu = document.getElementById('mswMenu');
+        if (mswBtn && mswMenu) {
+          if (mswMenu.classList.contains('hidden')) { mswBtn.click(); await sleep(180); }
+          var btn = mswMenu.querySelector('button[data-msw="' + target + '"]');
+          if (btn) { btn.click(); await sleep(200); return { ok: true, mode: target }; }
+        }
+        return { ok: false, why: 'no_msw_btn' };
+      }
+      if (act === 'qua') {
+        var gBtn = document.getElementById('giftBtn');
+        if (!gBtn) return { ok: false, why: 'no_gift_btn' };
+        gBtn.click(); await sleep(350);
+        var claimed = [];
+        var tLogin = document.querySelector('#giftTabs button[data-g="login"]');
+        if (tLogin) {
+          tLogin.click(); await sleep(280);
+          var btns = document.querySelectorAll('#mBody button');
+          for (var i = 0; i < btns.length; i++) {
+            if (!btns[i].disabled && /điểm danh|nhận/i.test(btns[i].textContent || '')) {
+              btns[i].click(); claimed.push('điểm danh'); await sleep(220);
+            }
+          }
+        }
+        var tLv = document.querySelector('#giftTabs button[data-g="lvms"]');
+        if (tLv) {
+          tLv.click(); await sleep(280);
+          var gLvAll = document.getElementById('gLvAll');
+          if (gLvAll && !gLvAll.disabled) { gLvAll.click(); claimed.push('mốc cấp'); await sleep(220); }
+        }
+        var mc = document.getElementById('mClose'); if (mc) mc.click();
+        return { ok: true, claimed: claimed };
+      }
+      if (act === 'ruong') {
+        var gBtn2 = document.getElementById('giftBtn');
+        if (!gBtn2) return { ok: false, why: 'no_gift_btn' };
+        gBtn2.click(); await sleep(350);
+        var tChest = document.querySelector('#giftTabs button[data-g="chest"]');
+        var opened = 0;
+        if (tChest) {
+          tChest.click(); await sleep(280);
+          var cBtns = document.querySelectorAll('#mBody button');
+          for (var j = 0; j < cBtns.length; j++) {
+            if (!cBtns[j].disabled && /mở/i.test(cBtns[j].textContent || '')) {
+              cBtns[j].click(); opened++; await sleep(250); break;
+            }
+          }
+        }
+        var mc2 = document.getElementById('mClose'); if (mc2) mc2.click();
+        return { ok: true, opened: opened };
+      }
+      if (act === 'troThu') {
+        var qTab = document.querySelector('#tabs button[data-t="quest"]');
+        if (!qTab) return { ok: false, why: 'no_quest_tab' };
+        qTab.click(); await sleep(300);
+        var bat = [];
+        var cbs = document.querySelectorAll('#t-quest input[type="checkbox"]');
+        for (var k = 0; k < cbs.length; k++) {
+          var cb = cbs[k];
+          var txt = (cb.parentElement ? cb.parentElement.textContent : '') || '';
+          if (!cb.checked && ((arg.dt && /dã tẩu|tự động/i.test(txt)) || (arg.ldt && /lệnh bài/i.test(txt)) || (arg.st && /sát thủ/i.test(txt)))) {
+            cb.click(); bat.push(txt.trim()); await sleep(120);
+          }
+        }
+        return { ok: true, bat: bat };
+      }
+      return null;
+    };
     var runOne = async function () {
+      var directRes = await v622Direct();
+      if (directRes !== null) return directRes;
       arg = arg || {};
       ms = ms || 45000;
       var waitOldEnd = Date.now() + 5000;
@@ -7602,7 +7780,7 @@ class GameAutoPilot(
       await closeStaleModalIfNeeded();
     }
 
-    if (hasRecentSt && (A.st.v | 0) > 0 && (A.st.v | 0) < 990) {
+    if (false && hasRecentSt && (A.st.v | 0) < 990) {
       if (!A.gate) {
         A.gate = 1;
         note('ban game ' + (A.st.v | 0) + ' < 990 - khong chay tu dong');
