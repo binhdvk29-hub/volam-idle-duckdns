@@ -58,10 +58,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.example.webview.AutoConfig
 private fun normalize130MapName(raw: String?): String {
-    val norm = java.text.Normalizer.normalize((raw ?: "").lowercase().trim(), java.text.Normalizer.Form.NFD)
-        .replace(Regex("\\p{InCombiningDiacriticalMarks}+"), "")
-        .replace('đ', 'd')
-    return if (norm.contains("vi son") || norm.contains("son dao")) "Vi sơn đảo" else "Mạc Bắc Thảo Nguyên"
+    return AutoConfig.normalizeAllowed130Map(raw)
 }
 
 
@@ -340,9 +337,7 @@ fun AutoConfigDialog(
                     AutoCheckRow("Phó Bản", draft.pb, "auto_check_pb") {
                         draft = draft.copy(pb = it)
                     }
-                    AutoCheckRow("Thiên Bảo Khố (auto in-game)", draft.tbk, "auto_check_tbk") {
-                        draft = draft.copy(tbk = it)
-                    }
+                    AutoCheckRow("Boss tuần (Khiêu chiến + Nhận rương)", draft.wb, "auto_check_wb") { draft = draft.copy(wb = it) }
 
                     // 3. Ưu tiên sau khi hết hoạt động: Luyện Công (+ Chọn map) HOẶC Leo Tháp (Xa em ra / Bình thường)
                     AutoCheckRow(
@@ -488,24 +483,7 @@ fun AutoConfigDialog(
                     Spacer(modifier = Modifier.height(6.dp))
                     HorizontalDivider(color = Color(0xFF334155))
                     Spacer(modifier = Modifier.height(6.dp))
-
-                    AutoNumberRow(
-                        label = "Đổi KNB → KNB khóa tối đa",
-                        value = k2kText,
-                        suffix = "KNB / ngày (0 = không đổi)",
-                        max = AutoConfig.K2K_MAX,
-                        testTag = "auto_num_k2k"
-                    ) { k2kText = it }
-
-                    AutoNumberRow(
-                        label = "Mua Lệnh Bài Sát Thủ",
-                        value = lbMuaText,
-                        suffix = "cái / ngày (100 KNB / cái, 0 = không mua)",
-                        max = AutoConfig.LB_MUA_MAX,
-                        testTag = "auto_num_lbMua"
-                    ) { lbMuaText = it }
-
-                    AutoNumberRow(
+AutoNumberRow(
                         label = "Mua Kim Nguyên Bảo ở Kỳ Trân Các",
                         value = knbMuaText,
                         suffix = "KNB / ngày (đồng bộ 00:05 & quét 10p, tối đa 1000)",
@@ -757,12 +735,14 @@ private fun AfterDailyActionSelector(
                             .background(Color(0xFF0F172A))
                             .heightIn(max = 320.dp)
                     ) {
-                        listOf("Mạc Bắc Thảo Nguyên", "Vi sơn đảo").forEach { mName ->
+                        AutoConfig.ALL_TRAINING_MAPS.forEach { mapOpt ->
+                            val mName = mapOpt.name
                             val isChecked = normalize130MapName(farmMap) == mName
+                            val tag = if (mapOpt.altIndex > 0) " • Phụ" else ""
                             DropdownMenuItem(
                                 text = {
                                     Text(
-                                        text = if (isChecked) "✓ $mName" else mName,
+                                        text = "${if (isChecked) "✓ " else ""}$mName (${mapOpt.levelRange}$tag)",
                                         color = if (isChecked) Color(0xFF6EE7B7) else Color.White,
                                         fontSize = 11.sp,
                                         fontWeight = if (isChecked) FontWeight.Bold else FontWeight.Normal

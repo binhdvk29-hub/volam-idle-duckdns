@@ -68,7 +68,9 @@ data class TowerMainSkill(
 data class TrainingMapOption(
     val name: String,
     val levelRange: String,
-    val groupName: String
+    val groupName: String,
+    val zoneIndex: Int = -1,
+    val altIndex: Int = 0
 )
 
 data class AutoConfig(
@@ -103,7 +105,8 @@ data class AutoConfig(
     val bangLbdt: Boolean = false,
     val bangPd: Boolean = false,
     val doiNguyenLieu: Set<String> = emptySet(),
-    val tbk: Boolean = false
+    val tbk: Boolean = false,
+    val wb: Boolean = true
 ) {
     fun toJson(): JSONObject {
         val o = JSONObject()
@@ -137,7 +140,8 @@ data class AutoConfig(
         o.put("tbkTinVat", tbkTinVat)
         o.put("bangLbdt", bangLbdt)
         o.put("bangPd", bangPd)
-        o.put("tbk", tbk)
+        o.put("tbk", false)
+        o.put("wb", wb)
 
         val arr = org.json.JSONArray()
         doiNguyenLieu.forEach { arr.put(it) }
@@ -175,143 +179,114 @@ data class AutoConfig(
         }
 
         val ALL_TRAINING_MAPS: List<TrainingMapOption> = listOf(
-            TrainingMapOption("Mạc Bắc Thảo Nguyên", "Cấp 130–140", "Vi sơn đảo"),
-            TrainingMapOption("Vi sơn đảo", "Cấp 130–140", "Vi sơn đảo")
+            TrainingMapOption("Dược Vương Cốc", "Cấp 1–10", "Dược Vương Cốc", 0, 0),
+            TrainingMapOption("Hoa Sơn", "Cấp 10–20", "Hoa Sơn", 1, 0),
+            TrainingMapOption("Nhạn Đãng sơn", "Cấp 10–20", "Hoa Sơn", 1, 1),
+            TrainingMapOption("Kiếm Các Tây Bắc", "Cấp 20–30", "Kiếm Các Tây Bắc", 2, 0),
+            TrainingMapOption("Tần Lăng", "Cấp 20–30", "Kiếm Các Tây Bắc", 2, 1),
+            TrainingMapOption("Kiếm Các Tây Nam", "Cấp 20–30", "Kiếm Các Tây Bắc", 2, 2),
+            TrainingMapOption("Vũ Lăng sơn", "Cấp 20–30", "Kiếm Các Tây Bắc", 2, 3),
+            TrainingMapOption("Kiếm Các Trung Nguyên", "Cấp 20–30", "Kiếm Các Tây Bắc", 2, 4),
+            TrainingMapOption("La Tiêu sơn", "Cấp 20–30", "Kiếm Các Tây Bắc", 2, 5),
+            TrainingMapOption("Thục Cương sơn", "Cấp 30–40", "Thục Cương sơn", 3, 0),
+            TrainingMapOption("Phục Ngưu Sơn Đông", "Cấp 30–40", "Thục Cương sơn", 3, 1),
+            TrainingMapOption("Vũ Di sơn", "Cấp 30–40", "Thục Cương sơn", 3, 2),
+            TrainingMapOption("Miêu Lĩnh", "Cấp 30–40", "Thục Cương sơn", 3, 3),
+            TrainingMapOption("Tuyết Báo động tầng 1", "Cấp 30–40", "Thục Cương sơn", 3, 4),
+            TrainingMapOption("Thanh Thành sơn", "Cấp 40–50", "Thanh Thành sơn", 4, 0),
+            TrainingMapOption("Phục Ngưu Sơn Tây", "Cấp 40–50", "Thanh Thành sơn", 4, 1),
+            TrainingMapOption("Hoàng Hà Nguyên Đầu", "Cấp 40–50", "Thanh Thành sơn", 4, 2),
+            TrainingMapOption("Điểm Thương sơn", "Cấp 40–50", "Thanh Thành sơn", 4, 3),
+            TrainingMapOption("Thiên Tâm động", "Cấp 50–60", "Thiên Tâm động", 5, 0),
+            TrainingMapOption("Hoành Sơn Phái", "Cấp 60–70", "Hoành Sơn Phái", 6, 0),
+            TrainingMapOption("Thanh Loa đảo", "Cấp 60–70", "Hoành Sơn Phái", 6, 1),
+            TrainingMapOption("Vi sơn đảo", "Cấp 60–70", "Hoành Sơn Phái", 6, 2),
+            TrainingMapOption("Mạc Bắc Thảo Nguyên", "Cấp 60–70", "Hoành Sơn Phái", 6, 3),
+            TrainingMapOption("Lâm Du Quan", "Cấp 70–80", "Lâm Du Quan", 7, 0),
+            TrainingMapOption("Sa mạc địa biểu", "Cấp 70–80", "Lâm Du Quan", 7, 1),
+            TrainingMapOption("Chân núi Trường Bạch", "Cấp 80–90", "Chân núi Trường Bạch", 8, 0),
+            TrainingMapOption("Lão Hổ động", "Cấp 80–90", "Chân núi Trường Bạch", 8, 1),
+            TrainingMapOption("Sa Mạc 1", "Cấp 90–100", "Sa Mạc 1", 9, 0),
+            TrainingMapOption("Sa Mạc 2", "Cấp 100–110", "Sa Mạc 2", 10, 0),
+            TrainingMapOption("Tiến Cúc động", "Cấp 110–120", "Tiến Cúc động", 11, 0),
+            TrainingMapOption("Khoả Lang động", "Cấp 120–130", "Khoả Lang động", 12, 0),
+            TrainingMapOption("Sa Mạc 3", "Cấp 130–140", "Sa Mạc 3", 13, 0),
+            TrainingMapOption("Trường Bạch sơn Nam", "Cấp 140–150", "Trường Bạch sơn Nam", 14, 0),
+            TrainingMapOption("Trường Bạch sơn Bắc", "Cấp 150–160", "Trường Bạch sơn Bắc", 15, 0),
+            TrainingMapOption("Phong Lăng độ", "Cấp 160–170", "Phong Lăng độ", 16, 0),
+            TrainingMapOption("Mạc Cao Quật", "Cấp 170–180", "Mạc Cao Quật", 17, 0),
+            TrainingMapOption("Băng Hà động", "Cấp 180–190", "Băng Hà động", 18, 0),
+            TrainingMapOption("Dương Trung động", "Cấp 190–200", "Dương Trung động", 19, 0),
+            TrainingMapOption("Bến đò Thanh Loan", "Cấp 140–160", "Bến đò Thanh Loan", 20, 0)
         )
 
-                fun normalizeAllowed130Map(raw: String?): String {
-            val clean = java.text.Normalizer.normalize((raw ?: "").lowercase().trim(), java.text.Normalizer.Form.NFD)
-                .replace(Regex("[\\p{InCombiningDiacriticalMarks}]"), "")
-                .replace('đ', 'd')
-            if (clean.contains("vi son") || clean.contains("son dao")) return "Vi sơn đảo"
-            return "Mạc Bắc Thảo Nguyên"
+        fun findTrainingMap(raw: String?): TrainingMapOption? {
+            val clean = normalizeTextKey(raw)
+            if (clean.isEmpty()) return null
+            return ALL_TRAINING_MAPS.firstOrNull { normalizeTextKey(it.name) == clean }
+                ?: ALL_TRAINING_MAPS.firstOrNull {
+                    val k = normalizeTextKey(it.name)
+                    k.contains(clean) || clean.contains(k)
+                }
+        }
+
+        fun normalizeAllowed130Map(raw: String?): String {
+            val matched = findTrainingMap(raw)
+            if (matched != null) return matched.name
+            val trimmed = raw?.trim().orEmpty()
+            return if (trimmed.isNotEmpty()) trimmed else ALL_TRAINING_MAPS.first().name
         }
 
         fun vlmSwipeAndTapMapScript(targetMap: String): String {
-            val safeTarget = targetMap.replace("'", "\\'")
+            val opt = findTrainingMap(targetMap)
+            val targetName = (opt?.name ?: targetMap.trim()).replace("'", "\\'")
+            val zIdx = opt?.zoneIndex ?: -1
+            val aIdx = opt?.altIndex ?: 0
             return """
                 (function() {
                     function noAcc(s) {
                         return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').trim();
                     }
-                    var want = noAcc('');
-                    if (want.indexOf('Vi sơn đảo') >= 0) want = 'Vi sơn đảo';
-                    else want = 'Mạc Bắc Thảo Nguyên';
-
+                    var want = noAcc('$targetName');
+                    var zIdx = $zIdx;
+                    var aIdx = $aIdx;
                     function realTap(el) {
-                        if (!el) return false;
+                        if (!el || el.disabled) return false;
                         try { el.scrollIntoView({block: 'center', inline: 'nearest'}); } catch (e) {}
-                        var r = el.getBoundingClientRect();
-                        var cx = r.left + r.width / 2;
-                        var cy = r.top + r.height / 2;
-                        ['pointerdown', 'mousedown', 'touchstart', 'pointerup', 'mouseup', 'touchend', 'click'].forEach(function(evName) {
-                            try {
-                                var ev = new MouseEvent(evName, {bubbles: true, cancelable: true, view: window, clientX: cx, clientY: cy});
-                                el.dispatchEvent(ev);
-                            } catch (e) {}
-                        });
                         try { el.click(); } catch (e) {}
                         return true;
                     }
-
-                    function scrollListDownStep() {
-                        var nodes = Array.prototype.slice.call(document.querySelectorAll('div, li, button, span, a'));
-                        var scrolled = false;
-                        nodes.forEach(function(n) {
-                            try {
-                                if (n.scrollHeight > n.clientHeight + 24 && n.clientHeight > 60) {
-                                    var before = n.scrollTop;
-                                    n.scrollTop = n.scrollHeight;
-                                    if (n.scrollTop > before) scrolled = true;
-                                }
-                            } catch (e) {}
-                        });
-                        try {
-                            var winBefore = window.scrollY || window.pageYOffset || 0;
-                            window.scrollTo(0, document.body.scrollHeight || 99999);
-                            if ((window.scrollY || 0) > winBefore) scrolled = true;
-                        } catch (e) {}
-                        return scrolled;
+                    var zl = document.getElementById('u20zl');
+                    if (!zl || zl.classList.contains('hidden')) {
+                        var zBtn = document.getElementById('u20zone');
+                        if (zBtn) zBtn.click();
+                        zl = document.getElementById('u20zl');
                     }
-
-                    function findMapCandidate() {
-                        var all = Array.prototype.slice.call(document.querySelectorAll('div, li, button, span, a, p'));
-                        var best = null;
-                        var bestScore = -9999;
-                        for (var i = 0; i < all.length; i++) {
-                            var el = all[i];
-                            var txt = (el.innerText || el.textContent || '').trim();
-                            if (!txt || txt.length > 60) continue;
-                            var norm = noAcc(txt);
-                            if (norm.indexOf(want) < 0) continue;
-                            var isGroupHeader = (txt.indexOf('+') >= 0 || txt.indexOf('-') >= 0 || /cap\s*\d+/i.test(norm));
-                            if (isGroupHeader) continue;
-                            var r = el.getBoundingClientRect();
-                            if (r.width <= 0 || r.height <= 0) continue;
-                            var score = 100 - txt.length + (el.tagName === 'BUTTON' || el.tagName === 'LI' ? 20 : 0);
-                            if (score > bestScore) {
-                                bestScore = score;
-                                best = el;
-                            }
+                    if (!zl || zl.classList.contains('hidden')) return 'OPENING_MAP_LIST';
+                    if (zIdx >= 0) {
+                        if (aIdx > 0) {
+                            var altBtn = zl.querySelector('[data-za="' + zIdx + ':' + aIdx + '"]');
+                            if (altBtn && !altBtn.disabled) { realTap(altBtn); return 'TAPPED_ALT:' + zIdx + ':' + aIdx; }
+                        } else {
+                            var pAlt = zl.querySelector('[data-za="' + zIdx + ':0"]');
+                            if (pAlt && !pAlt.disabled) { realTap(pAlt); return 'TAPPED_PRIMARY_ALT:' + zIdx; }
+                            var zRow = zl.querySelector('.zrow[data-z="' + zIdx + '"]');
+                            if (zRow && !zRow.disabled) { realTap(zRow); return 'TAPPED_ZONE:' + zIdx; }
                         }
-                        return best;
                     }
-
-                    for (var s = 0; s < 6; s++) {
-                        var hit = findMapCandidate();
-                        if (hit) {
-                            realTap(hit);
-                            return 'TAPPED:' + want;
+                    if (want) {
+                        var btns = zl.querySelectorAll('button[data-za], button.zrow');
+                        for (var i = 0; i < btns.length; i++) {
+                            var b = btns[i];
+                            if (b.disabled) continue;
+                            var txt = noAcc(b.textContent || '');
+                            if (txt === want || txt.indexOf(want) >= 0) { realTap(b); return 'TAPPED_BY_NAME:' + want; }
                         }
-                        scrollListDownStep();
                     }
-                    scrollListDownStep();
-                    var finalHit = findMapCandidate();
-                    if (finalHit) {
-                        realTap(finalHit);
-                        return 'TAPPED_AFTER_SCROLL:' + want;
-                    }
-                    return 'NOT_FOUND:' + want;
+                    return 'MAP_LOCKED_OR_NOT_FOUND:' + want;
                 })();
             """.trimIndent()
         }
-
-        val ALL_9X_SKILLS: List<TowerMainSkill> = listOf(
-            // Thiếu Lâm
-            TowerMainSkill("dat ma do giang", "thieu lam", "Thiếu Lâm", "Đạt Ma Độ Giang", ORBIT_MELEE),
-            TowerMainSkill("hoanh tao thien quan", "thieu lam", "Thiếu Lâm", "Hoành Tảo Thiên Quân", ORBIT_MELEE),
-            TowerMainSkill("vo tuong tram", "thieu lam", "Thiếu Lâm", "Vô Tướng Trảm", ORBIT_RANGED),
-            // Thiên Nhẫn
-            TowerMainSkill("van long kich", "thien nhan", "Thiên Nhẫn", "Vân Long Kích", ORBIT_MELEE),
-            TowerMainSkill("thien ngoai luu tinh", "thien nhan", "Thiên Nhẫn", "Thiên Ngoại Lưu Tinh", ORBIT_RANGED),
-            // Côn Lôn
-            TowerMainSkill("ngao tuyet tieu phong", "con lon", "Côn Lôn", "Ngạo Tuyết Tiêu Phong", ORBIT_RANGED),
-            TowerMainSkill("loi dong cuu thien", "con lon", "Côn Lôn", "Lôi Động Cửu Thiên", ORBIT_RANGED),
-            // Nga Mi
-            TowerMainSkill("tam nga te tuyet", "nga mi", "Nga Mi", "Tam Nga Tề Tuyết", ORBIT_RANGED),
-            TowerMainSkill("phong suong toai anh", "nga mi", "Nga Mi", "Phong Sương Toái Ảnh", ORBIT_RANGED),
-            // Đường Môn
-            TowerMainSkill("bao vu le hoa", "duong mon", "Đường Môn", "Bạo Vũ Lê Hoa", ORBIT_RANGED),
-            TowerMainSkill("nhiep hon nguyet anh", "duong mon", "Đường Môn", "Nhiếp Hồn Nguyệt Ảnh", ORBIT_RANGED),
-            TowerMainSkill("cuu cung phi tinh", "duong mon", "Đường Môn", "Cửu Cung Phi Tinh", ORBIT_RANGED),
-            // Cái Bang
-            TowerMainSkill("phi long tai thien", "cai bang", "Cái Bang", "Phi Long Tại Thiên", ORBIT_RANGED),
-            TowerMainSkill("thien ha vo cau", "cai bang", "Cái Bang", "Thiên Hạ Vô Cẩu", ORBIT_RANGED),
-            // Võ Đang
-            TowerMainSkill("thien dia vo cuc", "vo dang", "Võ Đang", "Thiên Địa Vô Cực", ORBIT_RANGED),
-            TowerMainSkill("nhan kiem hop nhat", "vo dang", "Võ Đang", "Nhân Kiếm Hợp Nhất", ORBIT_MELEE),
-            // Thuý Yên
-            TowerMainSkill("bang tung vo anh", "thuy yen", "Thuý Yên", "Băng Tung Vô Ảnh", ORBIT_RANGED),
-            TowerMainSkill("bang tam tien tu", "thuy yen", "Thuý Yên", "Băng Tâm Tiên Tử", ORBIT_RANGED),
-            // Thiên Vương Bang
-            TowerMainSkill("truy tinh truc nguyet", "thien vuong", "Thiên Vương Bang", "Truy Tinh Trục Nguyệt", ORBIT_MELEE),
-            TowerMainSkill("truy phong quyet", "thien vuong", "Thiên Vương Bang", "Truy Phong Quyết", ORBIT_MELEE),
-            TowerMainSkill("pha thien tram", "thien vuong", "Thiên Vương Bang", "Phá Thiên Trảm", ORBIT_MELEE),
-            // Ngũ Độc
-            TowerMainSkill("am phong thuc cot", "ngu doc", "Ngũ Độc", "Âm Phong Thực Cốt", ORBIT_RANGED),
-            TowerMainSkill("huyen am tram", "ngu doc", "Ngũ Độc", "Huyền Âm Trảm", ORBIT_RANGED)
-        )
-
         fun normalizeTextKey(raw: String?): String {
             if (raw.isNullOrBlank()) return ""
             val nfd = java.text.Normalizer.normalize(raw.lowercase().trim(), java.text.Normalizer.Form.NFD)
@@ -414,10 +389,10 @@ data class AutoConfig(
                 theGiaoDich = o.optBoolean("theGiaoDich", DEF.theGiaoDich),
                 dt = o.optBoolean("dt", DEF.dt),
                 ldtMua = o.optBoolean("ldtMua", DEF.ldtMua),
-                k2k = clamp(o.optInt("k2k", DEF.k2k), K2K_MAX),
+                k2k = 0,
                 pd = o.optBoolean("pd", DEF.pd),
                 st = o.optBoolean("st", DEF.st),
-                lbMua = clamp(o.optInt("lbMua", DEF.lbMua), LB_MUA_MAX),
+                lbMua = 0,
                 knbMua = clamp(o.optInt("knbMua", DEF.knbMua), KNB_MUA_MAX),
                 knbGiu = clamp(o.optInt("knbGiu", DEF.knbGiu), KNB_GIU_MAX),
                 qua = o.optBoolean("qua", DEF.qua),
@@ -441,7 +416,8 @@ data class AutoConfig(
                 bangLbdt = o.optBoolean("bangLbdt", DEF.bangLbdt),
                 bangPd = o.optBoolean("bangPd", DEF.bangPd),
                 doiNguyenLieu = nguyenLieuSet,
-                tbk = parsedTbk
+                tbk = false,
+                wb = o.optBoolean("wb", DEF.wb)
             )
         }
 
@@ -7553,6 +7529,39 @@ class GameAutoPilot(
     } catch (eHud) {}
 
     var ingame = hasRecentSt || hasHudDom;
+    if (ingame && A.cfg.wb && !A.busy && Date.now() >= (A._wbNextMs || 0)) {
+      A._wbNextMs = Date.now() + 300000;
+      A.busy = true;
+      try {
+        var actBtn = document.getElementById('actBtn');
+        if (actBtn) {
+          actBtn.click();
+          await new Promise(function(r) { setTimeout(r, 450); });
+          var wbTab = document.querySelector('#actTabs button[data-a="wb"]');
+          if (wbTab) {
+            wbTab.click();
+            await new Promise(function(r) { setTimeout(r, 450); });
+            var wbClaim = document.getElementById('wbClaim');
+            if (wbClaim && !wbClaim.disabled) {
+              wbClaim.click();
+              note('Boss tuan: da nhan ruong tuan');
+              await new Promise(function(r) { setTimeout(r, 350); });
+            }
+            var wbGo = document.getElementById('wbGo');
+            if (wbGo && !wbGo.disabled) {
+              wbGo.click();
+              note('Boss tuan: dang vao khieu chien');
+              A._wbNextMs = Date.now() + 90000;
+              A.busy = false;
+              return;
+            }
+          }
+          var mClose = document.getElementById('mClose');
+          if (mClose) mClose.click();
+        }
+      } catch (eWb) {}
+      A.busy = false;
+    }
     if (ingame) {
       await closeStaleModalIfNeeded();
     }
