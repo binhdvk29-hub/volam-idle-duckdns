@@ -13,17 +13,16 @@ android {
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
   defaultConfig {
-    val githubRepo = (System.getenv("GITHUB_REPOSITORY") ?: "/").trim()
+    val githubRepo = (System.getenv("GITHUB_REPOSITORY") ?: "binhdvk29-hub/volam-idle-duckdns").trim()
     val isTestRepo = githubRepo.contains("test", ignoreCase = true)
 
-    applicationId = ""
+    applicationId = "com.volamidle.duckdns"
     if (isTestRepo) {
       applicationIdSuffix = ".test"
     }
     minSdk = 24
     targetSdk = 36
-    versionCode = 
-    versionName = if (isTestRepo) "-test" else ""
+    versionCode = 10000versionName = if (isTestRepo) "1.0.0-test" else "1.0.0"
 
     buildConfigField("String", "UPDATE_REPO", "\"$githubRepo\"")
     buildConfigField("boolean", "IS_TEST_CHANNEL", isTestRepo.toString())
