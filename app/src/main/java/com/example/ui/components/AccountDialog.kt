@@ -59,7 +59,7 @@ fun AccountDialog(
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            containerColor = Color(0xFF1E293B),
+            containerColor = Color(0xD9121B17),
             title = {
                 Text(
                     text = "Xóa tài khoản tab ${accountConfig.tabIndex + 1}?",
@@ -106,15 +106,15 @@ fun AccountDialog(
                 .fillMaxWidth()
                 .testTag("account_config_dialog"),
             shape = RoundedCornerShape(10.dp),
-            color = Color(0xFF1E293B),
-            border = BorderStroke(1.dp, Color(0xFF334155))
+            color = Color(0xD9121B17),
+            border = BorderStroke(1.dp, Color(0xFFB8944C))
         ) {
             Column(
                 modifier = Modifier.padding(16.dp)
             ) {
                 Text(
                     text = "CẤU HÌNH TÀI KHOẢN TAB ${accountConfig.tabIndex + 1}",
-                    color = Color(0xFF38BDF8),
+                    color = Color(0xFFF2D18C),
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -127,11 +127,11 @@ fun AccountDialog(
                     label = { Text("Tài khoản (Username)", fontSize = 11.sp) },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = Color(0xFF38BDF8),
-                        unfocusedBorderColor = Color(0xFF475569),
+                        focusedBorderColor = Color(0xFFF2D18C),
+                        unfocusedBorderColor = Color(0xFF6B552E),
                         focusedTextColor = Color.White,
                         unfocusedTextColor = Color.White,
-                        focusedLabelColor = Color(0xFF38BDF8),
+                        focusedLabelColor = Color(0xFFF2D18C),
                         unfocusedLabelColor = Color(0xFF94A3B8)
                     ),
                     modifier = Modifier
@@ -148,11 +148,11 @@ fun AccountDialog(
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = Color(0xFF38BDF8),
-                        unfocusedBorderColor = Color(0xFF475569),
+                        focusedBorderColor = Color(0xFFF2D18C),
+                        unfocusedBorderColor = Color(0xFF6B552E),
                         focusedTextColor = Color.White,
                         unfocusedTextColor = Color.White,
-                        focusedLabelColor = Color(0xFF38BDF8),
+                        focusedLabelColor = Color(0xFFF2D18C),
                         unfocusedLabelColor = Color(0xFF94A3B8)
                     ),
                     modifier = Modifier
@@ -183,10 +183,10 @@ fun AccountDialog(
                             shape = RoundedCornerShape(6.dp),
                             border = BorderStroke(
                                 1.dp,
-                                if (selected) Color(0xFF38BDF8) else Color(0xFF475569)
+                                if (selected) Color(0xFFF2D18C) else Color(0xFF6B552E)
                             ),
                             colors = ButtonDefaults.outlinedButtonColors(
-                                containerColor = if (selected) Color(0xFF0C4A6E) else Color.Transparent,
+                                containerColor = if (selected) Color(0xCC332815) else Color.Transparent,
                                 contentColor = if (selected) Color.White else Color(0xFFCBD5E1)
                             ),
                             contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
@@ -218,11 +218,11 @@ fun AccountDialog(
                         )
                     },
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = Color(0xFF38BDF8),
-                        unfocusedBorderColor = Color(0xFF475569),
+                        focusedBorderColor = Color(0xFFF2D18C),
+                        unfocusedBorderColor = Color(0xFF6B552E),
                         focusedTextColor = Color.White,
                         unfocusedTextColor = Color.White,
-                        focusedLabelColor = Color(0xFF38BDF8),
+                        focusedLabelColor = Color(0xFFF2D18C),
                         unfocusedLabelColor = Color(0xFF94A3B8)
                     ),
                     modifier = Modifier.fillMaxWidth()
@@ -285,7 +285,7 @@ fun AccountDialog(
                     Row {
                         OutlinedButton(
                             onClick = onDismiss,
-                            border = BorderStroke(1.dp, Color(0xFF475569)),
+                            border = BorderStroke(1.dp, Color(0xFF6B552E)),
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFCBD5E1))
                         ) {
                             Text("Hủy", fontSize = 11.sp)
@@ -308,7 +308,7 @@ fun AccountDialog(
                                     )
                                 }
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7)),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB08434)),
                             modifier = Modifier.testTag("save_account_button")
                         ) {
                             Text("Lưu cấu hình", fontSize = 11.sp, fontWeight = FontWeight.Bold)

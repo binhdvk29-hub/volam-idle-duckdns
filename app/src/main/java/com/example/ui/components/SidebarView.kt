@@ -76,8 +76,8 @@ fun SidebarView(
         modifier = modifier
             .fillMaxHeight()
             .testTag("control_sidebar"),
-        color = Color(0xFF131924),
-        border = BorderStroke(1.dp, Color(0xFF222F42))
+        color = Color(0xCC101714),
+        border = BorderStroke(1.dp, Color(0xFF96773D))
     ) {
         Column(
             modifier = Modifier
@@ -92,7 +92,7 @@ fun SidebarView(
             ) {
                 Text(
                     text = "BẢNG ĐIỀU KHIỂN",
-                    color = Color(0xFF93C5FD),
+                    color = Color(0xFFF2D18C),
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 0.5.sp
@@ -206,7 +206,7 @@ fun SidebarView(
             }
 
             Spacer(modifier = Modifier.height(10.dp))
-            HorizontalDivider(color = Color(0xFF1E293B), thickness = 1.dp)
+            HorizontalDivider(color = Color(0xCC262015), thickness = 1.dp)
             Spacer(modifier = Modifier.height(8.dp))
 
             val activeStats = characterStatsList.getOrElse(selectedTabIndex) { CharacterStats(tabIndex = selectedTabIndex) }
@@ -225,8 +225,8 @@ fun SidebarView(
                     .fillMaxWidth()
                     .testTag("inventory_quest_panel"),
                 shape = RoundedCornerShape(6.dp),
-                color = Color(0xFF0F172A),
-                border = BorderStroke(1.dp, Color(0xFF1E293B))
+                color = Color(0xB816201C),
+                border = BorderStroke(1.dp, Color(0xCC262015))
             ) {
                 Column(
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
@@ -241,12 +241,12 @@ fun SidebarView(
                     StatRow(label = "🧧 Hồng Bao", value = activeStats.hongBao, valueColor = Color(0xFFFCA5A5))
                     StatRow(label = "👹 Boss HK đã hạ", value = activeStats.bossHoangKim, valueColor = Color(0xFFFDE047))
                     StatRow(label = "📜 Dã Tẩu", value = activeStats.daTauQuest, valueColor = Color(0xFF86EFAC))
-                    StatRow(label = "💎 KNB", value = knbDisplay, valueColor = Color(0xFF38BDF8))
+                    StatRow(label = "💎 KNB", value = knbDisplay, valueColor = Color(0xFFD4AF5E))
                 }
             }
 
             Spacer(modifier = Modifier.height(10.dp))
-            HorizontalDivider(color = Color(0xFF1E293B), thickness = 1.dp)
+            HorizontalDivider(color = Color(0xCC262015), thickness = 1.dp)
             Spacer(modifier = Modifier.height(8.dp))
 
             SyncedToggleCheckboxRow(
@@ -296,8 +296,8 @@ fun SidebarView(
                     .clickable { onSyncSellExcess() }
                     .testTag("sync_sell_excess_button"),
                 shape = RoundedCornerShape(6.dp),
-                color = Color(0xFF0F172A),
-                border = BorderStroke(1.dp, Color(0xFF0284C7))
+                color = Color(0xB816201C),
+                border = BorderStroke(1.dp, Color(0xFFB8944C))
             ) {
                 Row(
                     modifier = Modifier
@@ -315,7 +315,7 @@ fun SidebarView(
                     )
                     Text(
                         text = "Đồng bộ $tabCount Tab",
-                        color = Color(0xFF38BDF8),
+                        color = Color(0xFFD4AF5E),
                         fontSize = 8.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1
@@ -338,8 +338,8 @@ fun SidebarView(
                         .height(38.dp)
                         .testTag("export_accounts_backup_button"),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFF1E3A5F),
-                        contentColor = Color(0xFF7DD3FC)
+                        containerColor = Color(0xCC332917),
+                        contentColor = Color(0xFFF2D18C)
                     ),
                     shape = RoundedCornerShape(6.dp),
                     contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
@@ -396,11 +396,11 @@ fun CharacterCard(
             .testTag("char_card_tab_$tabIndex"),
         shape = RoundedCornerShape(5.dp),
         colors = CardDefaults.cardColors(
-            containerColor = if (isSelected) Color(0xFF1E293B) else Color(0xFF0F172A)
+            containerColor = if (isSelected) Color(0xCC262015) else Color(0xB816201C)
         ),
         border = BorderStroke(
             1.dp,
-            if (isSelected) Color(0xFF38BDF8) else Color(0xFF1E293B)
+            if (isSelected) Color(0xFFD4AF5E) else Color(0xCC262015)
         )
     ) {
         Column(
@@ -487,7 +487,7 @@ fun CharacterCard(
                         .clickable { onEditAccount() }
                         .testTag("edit_account_tab_$tabIndex"),
                     shape = RoundedCornerShape(3.dp),
-                    color = Color(0xFF334155)
+                    color = Color(0xFF5A4929)
                 ) {
                     Text(
                         text = accountLabel,
@@ -519,10 +519,10 @@ private fun SyncedToggleCheckboxRow(
             .clickable { onToggle() }
             .testTag(testTag),
         shape = RoundedCornerShape(5.dp),
-        color = if (checked) Color(0xFF064E3B) else Color(0xFF0F172A),
+        color = if (checked) Color(0xFF064E3B) else Color(0xB816201C),
         border = BorderStroke(
             1.dp,
-            if (checked) Color(0xFF10B981) else Color(0xFF334155)
+            if (checked) Color(0xFF10B981) else Color(0xFF5A4929)
         )
     ) {
         Row(

@@ -106,8 +106,8 @@ fun AutoConfigDialog(
                 .fillMaxWidth()
                 .testTag("auto_config_dialog"),
             shape = RoundedCornerShape(10.dp),
-            color = Color(0xFF1E293B),
-            border = BorderStroke(1.dp, Color(0xFF334155))
+            color = Color(0xD6121B17),
+            border = BorderStroke(1.dp, Color(0xFF7D6335))
         ) {
             Column(modifier = Modifier.padding(14.dp)) {
                 val charSuffix = if (characterName.isNotBlank() && !characterName.startsWith("Tab ")) {
@@ -150,10 +150,10 @@ fun AutoConfigDialog(
                                 Row(
                                     modifier = Modifier
                                         .clip(chipShape)
-                                        .background(if (isSelected) Color(0xFF1D4ED8) else Color(0xFF0F172A))
+                                        .background(if (isSelected) Color(0xFF1D4ED8) else Color(0xBA18231E))
                                         .border(
                                             1.dp,
-                                            if (isSelected) Color(0xFF38BDF8) else Color(0xFF334155),
+                                            if (isSelected) Color(0xFFF2D18C) else Color(0xFF7D6335),
                                             chipShape
                                         )
                                         .clickable { onSelectTab(i) }
@@ -166,7 +166,7 @@ fun AutoConfigDialog(
                                         modifier = Modifier
                                             .size(7.dp)
                                             .clip(CircleShape)
-                                            .background(if (isTabOn) Color(0xFF10B981) else Color(0xFF475569))
+                                            .background(if (isTabOn) Color(0xFF10B981) else Color(0xFF5A4929))
                                     )
                                     Text(
                                         text = "Tab ${i + 1}",
@@ -185,10 +185,10 @@ fun AutoConfigDialog(
                             .fillMaxWidth()
                             .testTag("auto_master_switch"),
                         shape = RoundedCornerShape(6.dp),
-                        color = if (draft.on) Color(0xFF064E3B) else Color(0xFF0F172A),
+                        color = if (draft.on) Color(0xFF064E3B) else Color(0xBA18231E),
                         border = BorderStroke(
                             1.dp,
-                            if (draft.on) Color(0xFF10B981) else Color(0xFF334155)
+                            if (draft.on) Color(0xFF10B981) else Color(0xFF7D6335)
                         )
                     ) {
                         Row(
@@ -231,7 +231,7 @@ fun AutoConfigDialog(
                                     checkedThumbColor = Color.White,
                                     checkedTrackColor = Color(0xFF10B981),
                                     uncheckedThumbColor = Color(0xFF94A3B8),
-                                    uncheckedTrackColor = Color(0xFF1E293B)
+                                    uncheckedTrackColor = Color(0xD6121B17)
                                 )
                             )
                         }
@@ -249,8 +249,8 @@ fun AutoConfigDialog(
                             .padding(vertical = 3.dp)
                             .testTag("auto_only_tower_section"),
                         shape = RoundedCornerShape(6.dp),
-                        color = Color(0xFF0F172A),
-                        border = BorderStroke(1.dp, if (draft.thapNeDon) Color(0xFF10B981) else Color(0xFF334155))
+                        color = Color(0xBA18231E),
+                        border = BorderStroke(1.dp, if (draft.thapNeDon) Color(0xFF10B981) else Color(0xFF7D6335))
                     ) {
                         Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
                             Row(
@@ -293,8 +293,8 @@ fun AutoConfigDialog(
                                             .weight(1f)
                                             .heightIn(min = 36.dp)
                                             .clip(shape)
-                                            .background(if (isSel) Color(0xFF065F46) else Color(0xFF1E293B))
-                                            .border(1.dp, if (isSel) Color(0xFF10B981) else Color(0xFF475569), shape)
+                                            .background(if (isSel) Color(0xFF065F46) else Color(0xD6121B17))
+                                            .border(1.dp, if (isSel) Color(0xFF10B981) else Color(0xFF5A4929), shape)
                                             .clickable {
                                                 draft = draft.copy(
                                                     thapNeDon = true,
@@ -413,7 +413,7 @@ fun AutoConfigDialog(
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = "Tự động đổi nguyên liệu thừa ở Sự kiện / Tri Ân (dừng khi hết lượt):",
-                        color = Color(0xFF38BDF8),
+                        color = Color(0xFFF2D18C),
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(vertical = 4.dp)
@@ -481,7 +481,7 @@ fun AutoConfigDialog(
                     }
 
                     Spacer(modifier = Modifier.height(6.dp))
-                    HorizontalDivider(color = Color(0xFF334155))
+                    HorizontalDivider(color = Color(0xFF7D6335))
                     Spacer(modifier = Modifier.height(6.dp))
 AutoNumberRow(
                         label = "Mua Kim Nguyên Bảo ở Kỳ Trân Các",
@@ -504,7 +504,7 @@ AutoNumberRow(
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(5.dp),
-                        color = Color(0xFF0F172A),
+                        color = Color(0xBA18231E),
                         border = BorderStroke(1.dp, Color(0xFF7F1D1D))
                     ) {
                         Column(modifier = Modifier.padding(8.dp)) {
@@ -559,7 +559,7 @@ AutoNumberRow(
                                 "✅ Đã lưu cài đặt Tab ${tabIndex + 1} (gạt công tắc Bật tự động để chạy)"
                             }
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7)),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB08434)),
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 48.dp)
@@ -612,7 +612,7 @@ AutoNumberRow(
                     Spacer(modifier = Modifier.weight(1f))
                     OutlinedButton(
                         onClick = onDismiss,
-                        border = BorderStroke(1.dp, Color(0xFF475569)),
+                        border = BorderStroke(1.dp, Color(0xFF5A4929)),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFCBD5E1)),
                         modifier = Modifier
                             .heightIn(min = 48.dp)
@@ -647,8 +647,8 @@ private fun AfterDailyActionSelector(
             .padding(start = 24.dp, end = 2.dp, bottom = 6.dp)
             .testTag("auto_after_daily_section"),
         shape = RoundedCornerShape(6.dp),
-        color = Color(0xFF0F172A),
-        border = BorderStroke(1.dp, if (enabled) Color(0xFF10B981) else Color(0xFF334155))
+        color = Color(0xBA18231E),
+        border = BorderStroke(1.dp, if (enabled) Color(0xFF10B981) else Color(0xFF7D6335))
     ) {
         Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
             Text(
@@ -701,10 +701,10 @@ private fun AfterDailyActionSelector(
                             .fillMaxWidth()
                             .heightIn(min = 40.dp)
                             .clip(boxShape)
-                            .background(Color(0xFF1E293B))
+                            .background(Color(0xD6121B17))
                             .border(
                                 1.dp,
-                                if (afterDailyFarm && farmMap.isNotBlank()) Color(0xFF10B981) else Color(0xFF475569),
+                                if (afterDailyFarm && farmMap.isNotBlank()) Color(0xFF10B981) else Color(0xFF5A4929),
                                 boxShape
                             )
                             .clickable { mapExpanded = true }
@@ -732,7 +732,7 @@ private fun AfterDailyActionSelector(
                         expanded = mapExpanded,
                         onDismissRequest = { mapExpanded = false },
                         modifier = Modifier
-                            .background(Color(0xFF0F172A))
+                            .background(Color(0xBA18231E))
                             .heightIn(max = 320.dp)
                     ) {
                         AutoConfig.ALL_TRAINING_MAPS.forEach { mapOpt ->
@@ -802,8 +802,8 @@ private fun AfterDailyActionSelector(
                             .weight(1f)
                             .heightIn(min = 36.dp)
                             .clip(shape)
-                            .background(if (isSel) Color(0xFF065F46) else Color(0xFF1E293B))
-                            .border(1.dp, if (isSel) Color(0xFF10B981) else Color(0xFF475569), shape)
+                            .background(if (isSel) Color(0xFF065F46) else Color(0xD6121B17))
+                            .border(1.dp, if (isSel) Color(0xFF10B981) else Color(0xFF5A4929), shape)
                             .clickable { onSelectThapMode(modeKey) }
                             .testTag(tag),
                         contentAlignment = Alignment.Center
@@ -888,7 +888,7 @@ private fun MainSkill9xSelector(
             } else {
                 "Cấu hình Leo Tháp • Môn phái & Chiêu chính (Tự động hoặc chọn tay):"
             },
-            color = if (effectiveSectLabel != null) Color(0xFF38BDF8) else Color(0xFFFBBF24),
+            color = if (effectiveSectLabel != null) Color(0xFFF2D18C) else Color(0xFFFBBF24),
             fontSize = 9.5.sp,
             fontWeight = FontWeight.Medium,
             modifier = Modifier
@@ -907,8 +907,8 @@ private fun MainSkill9xSelector(
                         .fillMaxWidth()
                         .heightIn(min = 44.dp)
                         .clip(boxShape)
-                        .background(Color(0xFF0F172A))
-                        .border(1.dp, if (effectiveSectLabel != null) Color(0xFF38BDF8) else Color(0xFF475569), boxShape)
+                        .background(Color(0xBA18231E))
+                        .border(1.dp, if (effectiveSectLabel != null) Color(0xFFF2D18C) else Color(0xFF5A4929), boxShape)
                         .clickable { sectExpanded = true }
                         .padding(horizontal = 8.dp, vertical = 6.dp)
                         .testTag("auto_manual_sect_dropdown"),
@@ -934,7 +934,7 @@ private fun MainSkill9xSelector(
                     expanded = sectExpanded,
                     onDismissRequest = { sectExpanded = false },
                     modifier = Modifier
-                        .background(Color(0xFF0F172A))
+                        .background(Color(0xBA18231E))
                         .heightIn(max = 320.dp)
                 ) {
                     DropdownMenuItem(
@@ -956,7 +956,7 @@ private fun MainSkill9xSelector(
                             text = {
                                 Text(
                                     text = sLabel,
-                                    color = if (effectiveSectKey == sKey) Color(0xFF38BDF8) else Color.White,
+                                    color = if (effectiveSectKey == sKey) Color(0xFFF2D18C) else Color.White,
                                     fontSize = 11.sp,
                                     fontWeight = if (effectiveSectKey == sKey) FontWeight.Bold else FontWeight.Normal
                                 )
@@ -980,10 +980,10 @@ private fun MainSkill9xSelector(
                         .fillMaxWidth()
                         .heightIn(min = 44.dp)
                         .clip(boxShape)
-                        .background(Color(0xFF0F172A))
+                        .background(Color(0xBA18231E))
                         .border(
                             1.dp,
-                            if (selectedSkill != null) Color(0xFF10B981) else Color(0xFF475569),
+                            if (selectedSkill != null) Color(0xFF10B981) else Color(0xFF5A4929),
                             boxShape
                         )
                         .clickable { skillExpanded = true }
@@ -1013,7 +1013,7 @@ private fun MainSkill9xSelector(
                     expanded = skillExpanded,
                     onDismissRequest = { skillExpanded = false },
                     modifier = Modifier
-                        .background(Color(0xFF0F172A))
+                        .background(Color(0xBA18231E))
                         .heightIn(max = 320.dp)
                 ) {
                     DropdownMenuItem(
@@ -1101,12 +1101,12 @@ private fun OrbitStyleSelector(
                 val bgColor = when {
                     isSelected && isOrbitEnabled -> Color(0xFF065F46)
                     isSelected -> Color(0xFF1E3A5F)
-                    else -> Color(0xFF0F172A)
+                    else -> Color(0xBA18231E)
                 }
                 val borderColor = when {
                     isSelected && isOrbitEnabled -> Color(0xFF10B981)
-                    isSelected -> Color(0xFF38BDF8)
-                    else -> Color(0xFF334155)
+                    isSelected -> Color(0xFFF2D18C)
+                    else -> Color(0xFF7D6335)
                 }
                 Box(
                     modifier = Modifier
@@ -1159,8 +1159,8 @@ private fun AutoNumberRow(
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = Color(0xFF38BDF8),
-                    unfocusedBorderColor = Color(0xFF475569),
+                    focusedBorderColor = Color(0xFFF2D18C),
+                    unfocusedBorderColor = Color(0xFF5A4929),
                     focusedTextColor = Color.White,
                     unfocusedTextColor = Color.White
                 ),

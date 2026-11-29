@@ -73,15 +73,15 @@ import com.example.model.TabLimits
 import com.example.model.ViewLayoutMode
 import java.util.Locale
 
-private val SheetBg = Color(0xFF0F172A)
-private val SheetBorder = Color(0xFF1E293B)
-private val ChipIdleFill = Color(0xFF1E293B)
-private val ChipIdleBorder = Color(0xFF334155)
-private val ChipIdleText = Color(0xFF94A3B8)
+private val SheetBg = Color(0xCC101815)
+private val SheetBorder = Color(0xB818231E)
+private val ChipIdleFill = Color(0xB818231E)
+private val ChipIdleBorder = Color(0xFF7D6335)
+private val ChipIdleText = Color(0xFFB8C2BA)
 private val ChipSelectedFill = Color(0xFF1D4ED8)
-private val ChipSelectedBorder = Color(0xFF38BDF8)
-private val Grabber = Color(0xFF334155)
-private val TextMuted = Color(0xFF94A3B8)
+private val ChipSelectedBorder = Color(0xFFD4AF5E)
+private val Grabber = Color(0xFF7D6335)
+private val TextMuted = Color(0xFFB8C2BA)
 private val TextStrong = Color(0xFFE2E8F0)
 
 @Composable
@@ -164,7 +164,7 @@ fun ControlSheet(
         }
         AlertDialog(
             onDismissRequest = { showLogDialog = false },
-            containerColor = Color(0xFF0F172A),
+            containerColor = Color(0xCC101815),
             titleContentColor = Color(0xFFFDE68A),
             textContentColor = TextStrong,
             title = {
@@ -197,7 +197,7 @@ fun ControlSheet(
                         .heightIn(min = 120.dp, max = 340.dp)
                         .clip(RoundedCornerShape(6.dp))
                         .background(Color(0xFF020617))
-                        .border(1.dp, Color(0xFF1E293B), RoundedCornerShape(6.dp))
+                        .border(1.dp, Color(0xB818231E), RoundedCornerShape(6.dp))
                         .verticalScroll(rememberScrollState())
                         .padding(8.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -236,7 +236,7 @@ fun ControlSheet(
                             android.widget.Toast.makeText(ctx, "Đã sao chép ${visibleLogs.size} dòng nhật ký", android.widget.Toast.LENGTH_SHORT).show()
                         }
                     }) {
-                        Text("Sao chép", color = Color(0xFF38BDF8), fontSize = 11.sp)
+                        Text("Sao chép", color = Color(0xFFD4AF5E), fontSize = 11.sp)
                     }
                     TextButton(onClick = { onClearGameLogs() }) {
                         Text("Xóa", color = Color(0xFFF87171), fontSize = 11.sp)
@@ -257,7 +257,7 @@ fun ControlSheet(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.65f))
+                    .background(Color.Black.copy(alpha = 0.25f))
                     .clickable(interactionSource = null, indication = null) {
                         onInteract()
                         onDismiss()
@@ -518,7 +518,7 @@ fun ControlSheet(
                             label = "⚡ ${fps}FPS",
                             fill = if (fps == 30) Color(0xFF78350F) else ChipIdleFill,
                             contentColor = if (fps == 30) Color(0xFFFDE68A) else TextStrong,
-                            borderColor = if (fps == 30) Color(0xFFD97706) else Color(0xFF475569),
+                            borderColor = if (fps == 30) Color(0xFFD97706) else Color(0xFF5A4929),
                             fontSize = 10.5.sp,
                             modifier = Modifier
                                 .weight(1f)
@@ -786,9 +786,9 @@ fun ControlSheet(
                         } else {
                             "⚡ Siêu nhẹ (Tab ${tabIndex + 1}) · ⚪ Đang tắt"
                         },
-                        fill = if (isUltraLightTab) Color(0xFF0E7490) else Color(0xFF1E293B),
+                        fill = if (isUltraLightTab) Color(0xFF0E7490) else Color(0xB818231E),
                         contentColor = Color.White,
-                        borderColor = if (isUltraLightTab) Color(0xFF38BDF8) else Color(0xFF334155),
+                        borderColor = if (isUltraLightTab) Color(0xFFD4AF5E) else Color(0xFF7D6335),
                         fontSize = 10.5.sp,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -823,7 +823,7 @@ fun ControlSheet(
                         )
                         SheetButton(
                             label = if (gameLogs.isEmpty()) "📜 Nhật ký" else "📜 Nhật ký (${gameLogs.size})",
-                            fill = Color(0xFF1E293B),
+                            fill = Color(0xB818231E),
                             contentColor = Color(0xFFFDE68A),
                             borderColor = Color(0xFFCA8A04),
                             fontSize = 10.5.sp,
@@ -852,7 +852,7 @@ fun ControlSheet(
                                 .weight(1f)
                                 .height(36.dp)
                                 .clip(RoundedCornerShape(6.dp))
-                                .background(Color(0xFF0F172A))
+                                .background(Color(0xCC101815))
                                 .border(1.dp, ChipIdleBorder, RoundedCornerShape(6.dp))
                                 .padding(horizontal = 8.dp),
                             contentAlignment = Alignment.CenterStart
@@ -871,7 +871,7 @@ fun ControlSheet(
                             label = updateStatusLabel,
                             fill = Color(0xFF1E3A5F),
                             contentColor = Color(0xFF7DD3FC),
-                            borderColor = Color(0xFF0284C7),
+                            borderColor = Color(0xFF8C6928),
                             fontSize = 10.sp,
                             modifier = Modifier
                                 .height(36.dp)
@@ -1056,7 +1056,7 @@ private fun StepButton(
     ) {
         Text(
             text = label,
-            color = if (enabled) TextStrong else Color(0xFF475569),
+            color = if (enabled) TextStrong else Color(0xFF5A4929),
             fontSize = 16.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1

@@ -65,14 +65,14 @@ import com.example.webview.GameTabManager
 // đổi (32dp + inset) — đó là bất biến, không phải chi tiết.
 // =============================================================================
 
-private val StripBg = Color(0xFF0F172A)
-private val StripBorder = Color(0xFF1E293B)
-private val CellIdleFill = Color(0xFF1E293B)
-private val CellIdleBorder = Color(0xFF334155)
+private val StripBg = Color(0xE6101714)
+private val StripBorder = Color(0xFF1A2520)
+private val CellIdleFill = Color(0xFF1A2520)
+private val CellIdleBorder = Color(0xFF7D6335)
 private val CellIdleText = Color(0xFF94A3B8)
-private val CellSelectedFill = Color(0xFF1D4ED8)
-private val CellSelectedBorder = Color(0xFF38BDF8)
-private val IconTint = Color(0xFF38BDF8)
+private val CellSelectedFill = Color(0xFF3A2D16)
+private val CellSelectedBorder = Color(0xFFD4AF5E)
+private val IconTint = Color(0xFFD4AF5E)
 private val IconTintActive = Color(0xFF34D399)
 
 @Composable
