@@ -258,6 +258,14 @@ data class AutoConfig(
                         try { el.click(); } catch (e) {}
                         return true;
                     }
+                    var mSt = document.getElementById('__vlm_map_stealth');
+                    if (!mSt && document.head) {
+                        mSt = document.createElement('style');
+                        mSt.id = '__vlm_map_stealth';
+                        mSt.textContent = '#u20zl { opacity: 0 !important; pointer-events: none !important; }';
+                        document.head.appendChild(mSt);
+                        setTimeout(function() { try { var s = document.getElementById('__vlm_map_stealth'); if (s) s.remove(); } catch (e) {} }, 600);
+                    }
                     var zl = document.getElementById('u20zl');
                     if (!zl || zl.classList.contains('hidden')) {
                         var zBtn = document.getElementById('u20zone');
@@ -2110,6 +2118,73 @@ class GameAutoPilot(
         return (parsed && typeof parsed.d === 'string') ? JSON.parse(parsed.d) : parsed;
       } catch (e) { return null; }
     };
+    if (!window.__vlmHumanTrackerInstalled) {
+      window.__vlmHumanTrackerInstalled = true;
+      window.__vlmLastHumanInputMs = Date.now();
+      var markHuman = function (ev) {
+        if (ev && ev.isTrusted === false) return;
+        window.__vlmLastHumanInputMs = Date.now();
+      };
+      window.addEventListener('pointerdown', markHuman, true);
+      window.addEventListener('touchstart', markHuman, true);
+      window.addEventListener('keydown', markHuman, true);
+    }
+    var v622StealthRun = async function (fn) {
+      var stId = '__vlm_stealth_ui_css';
+      var stEl = document.getElementById(stId);
+      if (!stEl && document.head) {
+        stEl = document.createElement('style');
+        stEl.id = stId;
+        stEl.textContent = '#modal, #u20zl, #mswMenu, #panel { opacity: 0 !important; pointer-events: none !important; transition: none !important; }';
+        document.head.appendChild(stEl);
+      }
+      try {
+        return await fn();
+      } finally {
+        try {
+          var mc = document.getElementById('mClose');
+          var md = document.getElementById('modal');
+          if (md && !md.classList.contains('hidden') && mc) mc.click();
+          var zl = document.getElementById('u20zl');
+          if (zl) zl.classList.add('hidden');
+          var mm = document.getElementById('mswMenu');
+          if (mm) mm.classList.add('hidden');
+        } catch (eC) {}
+        setTimeout(function () {
+          try { var el = document.getElementById(stId); if (el) el.remove(); } catch (eR) {}
+        }, 60);
+      }
+    };
+    var autoDismissIdleOverlays = function () {
+      try {
+        if (A && A.busy) return;
+        var idleMs = Date.now() - (window.__vlmLastHumanInputMs || 0);
+        if (idleMs < 12000) return;
+        var md = document.getElementById('modal');
+        if (md && !md.classList.contains('hidden')) {
+          var mc = document.getElementById('mClose');
+          if (mc) mc.click(); else md.classList.add('hidden');
+        }
+        var zl = document.getElementById('u20zl');
+        if (zl && !zl.classList.contains('hidden')) zl.classList.add('hidden');
+        var mm = document.getElementById('mswMenu');
+        if (mm && !mm.classList.contains('hidden')) mm.classList.add('hidden');
+        var panel = document.getElementById('panel');
+        var compactBtn = document.getElementById('compactBtn');
+        var appEl = document.getElementById('app');
+        if (panel && compactBtn && appEl) {
+          var pRect = panel.getBoundingClientRect();
+          if (pRect.height > 80 && !appEl.classList.contains('compact')) {
+            compactBtn.click();
+          }
+        }
+      } catch (eIdle) {}
+    };
+    if (!window.__vlmIdleCleanupTimer) {
+      window.__vlmIdleCleanupTimer = setInterval(function () {
+        autoDismissIdleOverlays();
+      }, 5000);
+    }
     var v622Direct = async function () {
       arg = arg || {};
       if (act === 'k2k' || act === 'khan' || act === 'muaLb' || act === 'pdl') {
@@ -2152,6 +2227,7 @@ class GameAutoPilot(
         };
       }
       if (act === 'cheDo') {
+        return await v622StealthRun(async function () {
         var target = String(arg.mode || 'farm');
         var mswBtn = document.getElementById('mswBtn');
         var mswMenu = document.getElementById('mswMenu');
@@ -2161,8 +2237,10 @@ class GameAutoPilot(
           if (btn) { btn.click(); await sleep(200); return { ok: true, mode: target }; }
         }
         return { ok: false, why: 'no_msw_btn' };
+        });
       }
       if (act === 'qua') {
+        return await v622StealthRun(async function () {
         var gBtn = document.getElementById('giftBtn');
         if (!gBtn) return { ok: false, why: 'no_gift_btn' };
         gBtn.click(); await sleep(350);
@@ -2185,8 +2263,10 @@ class GameAutoPilot(
         }
         var mc = document.getElementById('mClose'); if (mc) mc.click();
         return { ok: true, claimed: claimed };
+        });
       }
       if (act === 'ruong') {
+        return await v622StealthRun(async function () {
         var gBtn2 = document.getElementById('giftBtn');
         if (!gBtn2) return { ok: false, why: 'no_gift_btn' };
         gBtn2.click(); await sleep(350);
@@ -2203,8 +2283,10 @@ class GameAutoPilot(
         }
         var mc2 = document.getElementById('mClose'); if (mc2) mc2.click();
         return { ok: true, opened: opened };
+        });
       }
       if (act === 'troThu') {
+        return await v622StealthRun(async function () {
         var qTab = document.querySelector('#tabs button[data-t="quest"]');
         if (!qTab) return { ok: false, why: 'no_quest_tab' };
         qTab.click(); await sleep(300);
@@ -2218,6 +2300,7 @@ class GameAutoPilot(
           }
         }
         return { ok: true, bat: bat };
+        });
       }
       return null;
     };
@@ -7746,6 +7829,13 @@ class GameAutoPilot(
     if (ingame && A.cfg.wb && !A.busy && Date.now() >= (A._wbNextMs || 0)) {
       A._wbNextMs = Date.now() + 300000;
       A.busy = true;
+      var wbCss = document.getElementById('__vlm_wb_stealth');
+      if (!wbCss && document.head) {
+        wbCss = document.createElement('style');
+        wbCss.id = '__vlm_wb_stealth';
+        wbCss.textContent = '#modal { opacity: 0 !important; pointer-events: none !important; }';
+        document.head.appendChild(wbCss);
+      }
       try {
         var actBtn = document.getElementById('actBtn');
         if (actBtn) {
@@ -7766,6 +7856,7 @@ class GameAutoPilot(
               wbGo.click();
               note('Boss tuan: dang vao khieu chien');
               A._wbNextMs = Date.now() + 90000;
+              try { var sW2 = document.getElementById('__vlm_wb_stealth'); if (sW2) sW2.remove(); } catch (eR2) {}
               A.busy = false;
               return;
             }
@@ -7774,6 +7865,7 @@ class GameAutoPilot(
           if (mClose) mClose.click();
         }
       } catch (eWb) {}
+      finally { try { var sW = document.getElementById('__vlm_wb_stealth'); if (sW) sW.remove(); } catch (eR) {} }
       A.busy = false;
     }
     if (ingame) {
