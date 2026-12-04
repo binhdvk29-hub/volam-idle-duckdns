@@ -28,6 +28,7 @@ class PreferencesManager(context: Context) {
         private const val KEY_HIDE_GAME = "pref_hide_game"
         private const val KEY_PC_MODE = "pref_pc_mode"
         private const val KEY_ULTRA_LIGHT_TAB_PREFIX = "pref_ultra_light_tab_"
+        private const val KEY_ZOOM_PERCENT_TAB_PREFIX = "pref_zoom_percent_tab_"
 
         private const val KEY_DND_OVERRIDE_ACTIVE = "sleep_dnd_override_active"
         private const val KEY_DND_PREV_FILTER = "sleep_dnd_prev_filter"
@@ -38,8 +39,9 @@ class PreferencesManager(context: Context) {
         private const val KEY_DND_PREV_CONV_SENDERS = "sleep_dnd_prev_conv_senders"
         private const val KEY_SLEEP_WAKE_PROMPT_SHOWN = "sleep_wake_prompt_shown"
 
-        const val GAME_HOST = "volam-idle.duckdns.org"
-        const val DEFAULT_GAME_URL = "https://volam-idle.duckdns.org/"
+        const val GAME_HOST = "volamidle.vn"
+        const val DEFAULT_GAME_URL = "https://volamidle.vn/"
+        private const val LEGACY_GAME_HOST = "volam-idle.duckdns.org"
 
         fun isTrustedGameUrl(url: String): Boolean {
             val trimmed = url.trim()
@@ -123,6 +125,13 @@ class PreferencesManager(context: Context) {
         prefs.edit().putBoolean("$KEY_ULTRA_LIGHT_TAB_PREFIX$tabIndex", enabled).apply()
     }
 
+    fun getTabZoomPercent(tabIndex: Int): Int =
+        prefs.getInt("$KEY_ZOOM_PERCENT_TAB_PREFIX$tabIndex", 100).coerceIn(30, 150)
+
+    fun setTabZoomPercent(tabIndex: Int, zoomPercent: Int) {
+        prefs.edit().putInt("$KEY_ZOOM_PERCENT_TAB_PREFIX$tabIndex", zoomPercent.coerceIn(30, 150)).apply()
+    }
+
     fun getAccount(tabIndex: Int, cluster: String = getCluster()): AccountConfig {
         val cKey = getClusterKey(cluster)
         val clusterNum = when (cluster) {
@@ -180,7 +189,10 @@ class PreferencesManager(context: Context) {
             }
         }
 
-        return AccountConfig(tabIndex, user.trim(), pass.trim(), auto, customUrl.trim(), characterSlot)
+        val normalizedCustomUrl = customUrl.trim().let { raw ->
+            if (raw.contains(LEGACY_GAME_HOST, ignoreCase = true)) "" else raw
+        }
+        return AccountConfig(tabIndex, user.trim(), pass.trim(), auto, normalizedCustomUrl, characterSlot)
     }
 
     fun saveAccount(config: AccountConfig, cluster: String = getCluster()) {

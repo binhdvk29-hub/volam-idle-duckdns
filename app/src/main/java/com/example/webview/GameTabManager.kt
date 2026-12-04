@@ -15,6 +15,7 @@ import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -34,8 +35,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import org.json.JSONObject
+import java.io.ByteArrayInputStream
+import java.util.LinkedHashMap
 import java.util.UUID
+import java.util.concurrent.TimeUnit
 
 class KeepAliveWebView(context: Context) : WebView(context) {
     var keepAliveInBackground: Boolean = false
@@ -181,6 +187,22 @@ class GameTabManager(
     private var isPcModeActive: Boolean = prefs.getPcMode()
 
     private val ultraLightTabs = BooleanArray(TabLimits.SLOT_COUNT) { i -> prefs.getUltraLight(i) }
+    private val tabZoomPercents = IntArray(TabLimits.SLOT_COUNT) { i -> prefs.getTabZoomPercent(i) }
+
+    private val gameJsHttpClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(12, TimeUnit.SECONDS)
+            .readTimeout(20, TimeUnit.SECONDS)
+            .followRedirects(true)
+            .build()
+    }
+
+    private val patchedGameJsLock = Any()
+    private val patchedGameJsCache = object : LinkedHashMap<String, ByteArray>(4, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ByteArray>?): Boolean {
+            return size > 2
+        }
+    }
 
     @Volatile
     private var visibleTabsInLayout: Set<Int> = (0 until TabLimits.SLOT_COUNT).toSet()
@@ -477,10 +499,47 @@ class GameTabManager(
         webView.addJavascriptInterface(AndroidGameBridge(tabIndex), "AndroidBridge")
 
         webView.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(
+                view: WebView?,
+                request: WebResourceRequest?
+            ): WebResourceResponse? {
+                val req = request ?: return null
+                if (!req.method.equals("GET", ignoreCase = true)) return null
+                val uri = req.url ?: return null
+                val path = uri.path ?: return null
+                val host = uri.host?.lowercase() ?: return null
+                val isGameHost = host == PreferencesManager.GAME_HOST ||
+                    host.endsWith(".${PreferencesManager.GAME_HOST}") ||
+                    host.contains("volamidle") ||
+                    host.contains("volam-idle")
+                if (!isGameHost || !path.endsWith("/app/game.js")) return null
+
+                val patchedBytes = fetchAndPatchGameJs(uri.toString(), req.requestHeaders) ?: return null
+                val origin = req.requestHeaders["Origin"]
+                val respHeaders = HashMap<String, String>(4).apply {
+                    put("Content-Type", "application/javascript; charset=utf-8")
+                    put("Cache-Control", "public, max-age=300")
+                    if (!origin.isNullOrBlank()) {
+                        put("Access-Control-Allow-Origin", origin)
+                    }
+                }
+                return WebResourceResponse(
+                    "application/javascript",
+                    "UTF-8",
+                    200,
+                    "OK",
+                    respHeaders,
+                    ByteArrayInputStream(patchedBytes)
+                )
+            }
+
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                 super.onPageStarted(view, url, favicon)
                 lastMainFrameError[tabIndex] = null
                 lastScanHeartbeatMs[tabIndex] = System.currentTimeMillis()
+                if (url != null && url != "about:blank") {
+                    view?.evaluateJavascript(buildPatchFlagsScriptForTab(tabIndex), null)
+                }
                 if (url != "about:blank" && isTabActive[tabIndex]) {
                     updateStatus(tabIndex, "Đang tải trang...")
                 }
@@ -497,6 +556,7 @@ class GameTabManager(
                 )
                 view?.evaluateJavascript("window.__isAppInBackground = $hiddenOrBg;", null)
                 view?.evaluateJavascript("window.__isSleepMode = $isSleepModeActive;", null)
+                view?.evaluateJavascript(buildPatchFlagsScriptForTab(tabIndex), null)
                 view?.evaluateJavascript(GameScriptInjector.buildAdjustViewportScript(), null)
                 view?.evaluateJavascript(
                     GameScriptInjector.buildRenderOptimizationScript(isHideMapSynced),
@@ -507,7 +567,7 @@ class GameTabManager(
                     null
                 )
                 view?.evaluateJavascript(
-                    buildPcModeScript(isPcModeActive),
+                    buildTabZoomScript(tabZoomPercents.getOrElse(tabIndex) { 100 }, isPcModeActive),
                     null
                 )
                 view?.evaluateJavascript(
@@ -647,7 +707,7 @@ class GameTabManager(
                 val currentUrl = wv.url
                 val isGamePageLoaded = currentUrl != null &&
                     currentUrl != "about:blank" &&
-                    (currentUrl.contains(PreferencesManager.GAME_HOST) || currentUrl.contains("volam-idle") || (account.customUrl.isNotBlank() && currentUrl.startsWith("http")))
+                    (currentUrl.contains(PreferencesManager.GAME_HOST) || currentUrl.contains("volamidle") || currentUrl.contains("volam-idle") || (account.customUrl.isNotBlank() && currentUrl.startsWith("http")))
                 if (!isGamePageLoaded) {
                     wv.loadUrl(targetUrl)
                 } else if (account.username.isNotBlank() && account.password.isNotBlank()) {
@@ -695,7 +755,7 @@ class GameTabManager(
             val currentUrl = wv.url
             val isGamePageLoaded = currentUrl != null &&
                 currentUrl != "about:blank" &&
-                (currentUrl.contains(PreferencesManager.GAME_HOST) || currentUrl.contains("volam-idle") || (account.customUrl.isNotBlank() && currentUrl.startsWith("http")))
+                (currentUrl.contains(PreferencesManager.GAME_HOST) || currentUrl.contains("volamidle") || currentUrl.contains("volam-idle") || (account.customUrl.isNotBlank() && currentUrl.startsWith("http")))
             if (!isGamePageLoaded) {
                 wv.loadUrl(targetUrl)
             } else if (account.username.isNotBlank() && account.password.isNotBlank()) {
@@ -1121,17 +1181,77 @@ class GameTabManager(
         }
     }
 
+    private fun buildPatchFlagsScriptForTab(tabIndex: Int): String {
+        val cfg = autoPilot.currentConfig(tabIndex)
+        return GameScriptInjector.buildGamePatchFlagsScript(
+            targetPriority = cfg.targetPriority,
+            towerKiteMode = if (cfg.on) cfg.resolvedTowerKiteMode() else "off",
+            combatRange = if (cfg.on) cfg.resolvedCombatRange() else "OFF"
+        )
+    }
+
+    private fun fetchAndPatchGameJs(url: String, reqHeaders: Map<String, String>?): ByteArray? {
+        synchronized(patchedGameJsLock) {
+            patchedGameJsCache[url]?.let { return it }
+        }
+        return try {
+            val reqBuilder = Request.Builder()
+                .url(url)
+                .header("User-Agent", MOBILE_USER_AGENT)
+            val referer = reqHeaders?.get("Referer")
+            if (!referer.isNullOrBlank()) {
+                reqBuilder.header("Referer", referer)
+            }
+            gameJsHttpClient.newCall(reqBuilder.build()).execute().use { resp ->
+                if (!resp.isSuccessful) return null
+                val raw = resp.body?.string()
+                if (raw.isNullOrBlank()) return null
+                val patched = GameScriptInjector.patchGameScriptSource(raw)
+                val bytes = patched.toByteArray(Charsets.UTF_8)
+                synchronized(patchedGameJsLock) {
+                    patchedGameJsCache[url] = bytes
+                }
+                bytes
+            }
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    fun getTabZoomPercent(tabIndex: Int): Int =
+        tabZoomPercents.getOrElse(tabIndex) { 100 }.coerceIn(30, 150)
+
+    fun setTabZoomPercent(tabIndex: Int, zoomPercent: Int) {
+        if (tabIndex !in 0 until TabLimits.SLOT_COUNT) return
+        val clamped = zoomPercent.coerceIn(30, 150)
+        tabZoomPercents[tabIndex] = clamped
+        prefs.setTabZoomPercent(tabIndex, clamped)
+        mainHandler.post {
+            val wv = webViews.getOrNull(tabIndex) ?: return@post
+            try {
+                if (wv.url != null && wv.url != "about:blank") {
+                    wv.evaluateJavascript(buildTabZoomScript(clamped, isPcModeActive), null)
+                }
+                if (isTabActive.getOrNull(tabIndex) == true) {
+                    updateStatus(tabIndex, "🔍 Thu phóng Tab ${tabIndex + 1}: $clamped%")
+                }
+            } catch (_: Exception) {}
+        }
+    }
+
     fun applyPcMode(enabled: Boolean) {
         val changed = (isPcModeActive != enabled)
         isPcModeActive = enabled
         mainHandler.post {
-            val script = buildPcModeScript(enabled)
             val statusMsg = if (enabled) "🖥️ Chế độ PC: Toàn màn hình (70%)" else "🖥️ Đã tắt Chế độ PC"
             for (i in 0 until tabCount) {
                 val wv = webViews[i] ?: continue
                 try {
                     if (wv.url != null && wv.url != "about:blank") {
-                        wv.evaluateJavascript(script, null)
+                        wv.evaluateJavascript(
+                            buildTabZoomScript(tabZoomPercents.getOrElse(i) { 100 }, enabled),
+                            null
+                        )
                     }
                     if (changed && isTabActive[i]) {
                         updateStatus(i, statusMsg)
@@ -1141,20 +1261,29 @@ class GameTabManager(
         }
     }
 
-    private fun buildPcModeScript(enabled: Boolean): String {
-        val flag = if (enabled) "true" else "false"
+    private fun buildTabZoomScript(zoomPercent: Int, pcModeFallback: Boolean): String {
+        val safeZoom = zoomPercent.coerceIn(30, 150)
+        val effectiveZoom = when {
+            safeZoom != 100 -> safeZoom
+            pcModeFallback -> 70
+            else -> 100
+        }
+        val zoomFactor = String.format(java.util.Locale.US, "%.2f", effectiveZoom / 100.0)
+        val applyFlag = if (effectiveZoom != 100) "true" else "false"
         return """
-            (function(pcOn) {
+            (function(applyZoom, factor) {
                 try {
-                    var id = '__vlm_pc_mode_css';
+                    var oldPc = document.getElementById('__vlm_pc_mode_css');
+                    if (oldPc) oldPc.remove();
+                    var id = '__vlm_tab_zoom_css';
                     var el = document.getElementById(id);
-                    if (pcOn) {
+                    if (applyZoom) {
                         if (!el) {
                             el = document.createElement('style');
                             el.id = id;
-                            el.textContent = 'html { zoom: 0.70 !important; }';
                             (document.head || document.documentElement).appendChild(el);
                         }
+                        el.textContent = 'html { zoom: ' + factor + ' !important; }';
                     } else if (el) {
                         el.remove();
                     }
@@ -1162,7 +1291,7 @@ class GameTabManager(
                         try { window.dispatchEvent(new Event('resize')); } catch (e) {}
                     }, 80);
                 } catch (e) {}
-            })($flag);
+            })($applyFlag, '$zoomFactor');
         """.trimIndent()
     }
 
@@ -1290,7 +1419,7 @@ class GameTabManager(
                                 return S.origRaf(cb);
                             }
                             var now = Date.now();
-                            var orbitBusy = !!window.__vlmOrbitSpyActive;
+                            var orbitBusy = !!(window.__vlmOrbitSpyActive || window.__vlmAntiLagRunning);
                             var userAwake = (now - (st.lastTouch || 0)) < 10000;
                             var autoScanAwake = !!(root && root.classList.contains('__vlm-stealth')) || !!((window.__vlmModalLockUntil || 0) > now);
                             var modalOpen = autoScanAwake;

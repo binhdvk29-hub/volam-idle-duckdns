@@ -1,0 +1,157 @@
+package com.example
+
+import com.example.webview.AutoConfig
+import com.example.webview.GameAutoPilot
+import com.example.webview.GameScriptInjector
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class V622PortedFeaturesTest {
+
+    @Test
+    fun patchGameScriptSource_appliesTargetPriorityTowerKiteAndBuffBridgeCleanly() {
+        val sampleGameJs = """
+            function oD() {
+              const A = l.P,
+                n = _1().filter(target => !(typeof arenaSimulator !== "undefined" && arenaSimulator?.isHidden?.(target)));
+              if (!n.length) return 0.3;
+            }
+            function Qs(A) {
+              if (A && (A.sat || A.satG)) return !0;
+              return !1;
+            }
+            function iD(A) {
+              let a = A,
+                i = !1;
+              if (n && o.mode === "quest" && typeof Qs == "function") {
+                ((a = w.length ? u.concat(w) : u), (i = !0));
+              }
+            }
+            var jd = () => (o.tgtPri === "near" ? "near" : o.tgtPri || o.bossFirst ? "hk" : "near");
+            var jD = {
+              hk: (s) => (s.goldBoss ? 2 : s.cls === "boss" ? 1 : 0),
+              near: () => 0
+            };
+            var rD = function () { return 0; };
+            function tickCombat(A) {
+              !(l.stunT > 0) && !actorActionLocked(v) &&
+                !(hA() && !l.manTgt) &&
+                (l.atkT <= 0 && (l.atkT = oD()))));
+            }
+        """.trimIndent()
+
+        val patched = GameScriptInjector.patchGameScriptSource(sampleGameJs)
+
+        // 1. Sat Thu exclusion & target priority
+        assertTrue(patched.contains("var __vlmIsSatThu"))
+        assertTrue(patched.contains("var __vlmDoingSatThu"))
+        assertTrue(patched.contains("if (l.moveTo && !__vlmDoingSatThu() && __vlmIsSatThu(l.moveTo)) l.moveTo = null;"))
+        assertTrue(patched.contains("if (A && (A.sat || A.satG)) return __vlmDoingSatThu();"))
+        assertTrue(patched.contains("window.__VLM_TARGET_PRIO__ === \"quest\""))
+        assertTrue(patched.contains("boss3tier: (s) => (s.goldBoss ? 3 : s.cls === \"boss\" ? 2 : s.cls === \"elite\" ? 1 : 0)"))
+
+        // 2. Tower kite & wall/corner avoidance + proper JS $1 / $5 escaping
+        assertTrue(patched.contains("window.__VLM_GAME_PATCHED__ = true;"))
+        assertTrue(patched.contains("window.__VLM_TOWER_KITE_NATIVE__ = true;"))
+        assertTrue(patched.contains("var __vlmIsSafeTowerPos = function (x, y)"))
+        assertTrue(patched.contains("var __vlmTowerKiteStep = function (dt)"))
+        assertTrue(patched.contains("if ($1() || hA() || actorActionLocked(v)) return;"))
+        assertTrue(patched.contains("if (typeof $5 === \"function\" && !$5(v.x, v.y, tx, ty)) continue;"))
+        assertTrue(patched.contains("__vlmTowerKiteStep(A);"))
+        assertTrue(patched.contains("/^hộ vệ\\s*·/i"))
+
+        // 3. Buff bridge
+        assertTrue(patched.contains("window.__VLM_GAME_BUFFS__"))
+        assertTrue(patched.contains("useBuffBottle: function (itemKey)"))
+        assertTrue(patched.contains("buyAndUseFromKtc: async function (itemKey, reqQty)"))
+    }
+
+    @Test
+    fun adjustViewportScript_includesBaseLayoutFixCss() {
+        val script = GameScriptInjector.buildAdjustViewportScript()
+        assertTrue(script.contains("__vlm_base_layout_fix_css"))
+        assertTrue(script.contains("body.u20 #panel"))
+        assertTrue(script.contains("body.u2m #tabs button"))
+        assertTrue(script.contains("body #modal .mbox"))
+        assertTrue(script.contains("body #panel .u2quest"))
+    }
+
+    @Test
+    fun gamePatchFlagsScript_normalizesAllOptions() {
+        val s1 = GameScriptInjector.buildGamePatchFlagsScript("boss", "melee", "MELEE")
+        assertTrue(s1.contains("window.__VLM_TARGET_PRIO__ = 'boss';"))
+        assertTrue(s1.contains("window.__VLM_TOWER_KITE__ = 'melee';"))
+        assertTrue(s1.contains("window.__VLM_COMBAT_RANGE__ = 'MELEE';"))
+
+        val s2 = GameScriptInjector.buildGamePatchFlagsScript("invalid", "unknown", "other")
+        assertTrue(s2.contains("window.__VLM_TARGET_PRIO__ = 'near';"))
+        assertTrue(s2.contains("window.__VLM_TOWER_KITE__ = 'auto';"))
+        assertTrue(s2.contains("window.__VLM_COMBAT_RANGE__ = 'RANGED';"))
+    }
+
+    @Test
+    fun autoConfig_serializesNewFieldsAndSupportsSkill150() {
+        val cfg = AutoConfig(
+            on = true,
+            thapAfterMode = AutoConfig.THAP_MODE_ORBIT,
+            thapNeDonStyle = AutoConfig.ORBIT_AUTO,
+            thapMainSkill = "dai luc kim cang chuong",
+            targetPriority = "boss",
+            antiLagCorner = false,
+            antiLagDelaySec = 99,
+            ttlBuyQty = 150,
+            tt2BuyQty = 0,
+            qhtBuyQty = 25
+        )
+        val parsed = AutoConfig.fromJson(cfg.toJson().toString())
+        assertEquals(AutoConfig.TARGET_PRIO_BOSS, parsed.targetPriority)
+        assertFalse(parsed.antiLagCorner)
+        assertEquals(60, parsed.antiLagDelaySec)
+        assertEquals(100, parsed.ttlBuyQty)
+        assertEquals(1, parsed.tt2BuyQty)
+        assertEquals(25, parsed.qhtBuyQty)
+        assertEquals("dai luc kim cang chuong", parsed.thapMainSkill)
+        assertEquals(AutoConfig.ORBIT_MELEE, parsed.resolvedOrbitCombatStyle())
+        assertEquals("auto", parsed.resolvedTowerKiteMode())
+        assertEquals(AutoConfig.ORBIT_MELEE, parsed.resolvedCombatRange())
+
+        assertNotNull(AutoConfig.findMainSkill("Vi Đà Hiến Xử"))
+        assertEquals(AutoConfig.ORBIT_RANGED, AutoConfig.findMainSkill("Vi Đà Hiến Xử")?.combatStyle)
+        assertEquals("off", AutoConfig(thapAfterMode = AutoConfig.THAP_MODE_NORMAL).resolvedTowerKiteMode())
+    }
+
+    @Test
+    fun autoPilotScript_containsAntiLagV622BuffsAndNativeKiteDeferral() {
+        val pilot = GameAutoPilot(
+            scope = CoroutineScope(Dispatchers.Unconfined),
+            tabCount = { 1 },
+            initialConfigJsonForTab = { null },
+            webViewAt = { null },
+            isTabActive = { false },
+            isSystemRunning = { true }
+        )
+        val cfgJson = AutoConfig(
+            on = true,
+            targetPriority = AutoConfig.TARGET_PRIO_QUEST,
+            antiLagCorner = true,
+            antiLagDelaySec = 15,
+            ttl = true,
+            ttlMua = true,
+            ttlBuyQty = 5
+        ).toJson().toString()
+        val script = pilot.buildAutoScript(0, cfgJson, 0L, immediate = true)
+
+        assertTrue(script.contains("ANTI_LAG_PATTERNS"))
+        assertTrue(script.contains("checkAntiLagCorner"))
+        assertTrue(script.contains("runAntiLagZigzag"))
+        assertTrue(script.contains("checkAutoUseBuffsV622"))
+        assertTrue(script.contains("window.__VLM_GAME_BUFFS__"))
+        assertTrue(script.contains("window.__VLM_TOWER_KITE_NATIVE__"))
+        assertTrue(script.contains("window.__vlmAssistTimer"))
+    }
+}

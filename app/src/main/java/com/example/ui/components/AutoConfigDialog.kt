@@ -34,6 +34,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -41,9 +43,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlin.math.roundToInt
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -70,10 +74,13 @@ fun AutoConfigDialog(
     configs: List<AutoConfig>,
     characterName: String = "",
     characterSects: List<String> = emptyList(),
+    tabZoomPercent: Int = 100,
     onSelectTab: (Int) -> Unit,
     onToggleAuto: (Int, Boolean, AutoConfig) -> Unit = { _, _, _ -> },
     onSave: (Int, AutoConfig) -> Unit,
     onSaveAll: (AutoConfig) -> Unit = {},
+    onZoomChange: (Int) -> Unit = {},
+    onApplyAllZoom: (Int) -> Unit = {},
     onResetCounters: (Int) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -85,6 +92,11 @@ fun AutoConfigDialog(
     var lbMuaText by remember(tabIndex) { mutableStateOf(currentConfig.lbMua.toString()) }
     var knbMuaText by remember(tabIndex) { mutableStateOf(currentConfig.knbMua.toString()) }
     var knbGiuText by remember(tabIndex) { mutableStateOf(currentConfig.knbGiu.toString()) }
+    var antiLagDelayText by remember(tabIndex) { mutableStateOf(currentConfig.antiLagDelaySec.toString()) }
+    var tt2BuyQtyText by remember(tabIndex) { mutableStateOf(currentConfig.tt2BuyQty.toString()) }
+    var ttlBuyQtyText by remember(tabIndex) { mutableStateOf(currentConfig.ttlBuyQty.toString()) }
+    var qhtBuyQtyText by remember(tabIndex) { mutableStateOf(currentConfig.qhtBuyQty.toString()) }
+    var draftZoom by remember(tabIndex, tabZoomPercent) { mutableIntStateOf(tabZoomPercent.coerceIn(30, 150)) }
     var statusNotice by remember(tabIndex) { mutableStateOf<String?>(null) }
 
     LaunchedEffect(tabIndex, currentConfig.on) {
@@ -97,7 +109,16 @@ fun AutoConfigDialog(
         k2k = parseClamped(k2kText, AutoConfig.K2K_MAX),
         lbMua = parseClamped(lbMuaText, AutoConfig.LB_MUA_MAX),
         knbMua = parseClamped(knbMuaText, AutoConfig.KNB_MUA_MAX),
-        knbGiu = parseClamped(knbGiuText, AutoConfig.KNB_GIU_MAX)
+        knbGiu = parseClamped(knbGiuText, AutoConfig.KNB_GIU_MAX),
+        antiLagDelaySec = parseClampedRange(
+            antiLagDelayText,
+            AutoConfig.ANTI_LAG_DELAY_MIN,
+            AutoConfig.ANTI_LAG_DELAY_MAX,
+            12
+        ),
+        tt2BuyQty = parseClampedRange(tt2BuyQtyText, AutoConfig.BUY_QTY_MIN, AutoConfig.BUY_QTY_MAX, 1),
+        ttlBuyQty = parseClampedRange(ttlBuyQtyText, AutoConfig.BUY_QTY_MIN, AutoConfig.BUY_QTY_MAX, 1),
+        qhtBuyQty = parseClampedRange(qhtBuyQtyText, AutoConfig.BUY_QTY_MIN, AutoConfig.BUY_QTY_MAX, 1)
     )
 
     Dialog(onDismissRequest = onDismiss) {
@@ -389,7 +410,7 @@ fun AutoConfigDialog(
                         }
                     )
 
-                    // 4. Cấu hình Leo Tháp: Môn phái, Chiêu chính 9x & Kiểu né đòn
+                    // 4. Cấu hình Leo Tháp, Ưu tiên mục tiêu & Chống kẹt góc lag
                     MainSkill9xSelector(
                         sectRaw = currentSectRaw,
                         selectedSkillId = draft.thapMainSkill,
@@ -405,6 +426,20 @@ fun AutoConfigDialog(
                         selectedStyle = draft.thapNeDonStyle,
                         isOrbitEnabled = isAnyTowerOrbit,
                         onSelect = { style -> draft = draft.copy(thapNeDonStyle = style) }
+                    )
+                    TargetPrioritySelector(
+                        selectedPriority = draft.targetPriority,
+                        onSelect = { prio -> draft = draft.copy(targetPriority = prio) }
+                    )
+                    AntiLagCornerSection(
+                        enabled = draft.antiLagCorner,
+                        delayText = antiLagDelayText,
+                        onToggle = { draft = draft.copy(antiLagCorner = it) },
+                        onDelayChange = { antiLagDelayText = it }
+                    )
+                    TabZoomSection(
+                        zoomPercent = draftZoom,
+                        onZoomChange = { z -> draftZoom = z }
                     )
                     AutoCheckRow("Nhận quà Điểm danh + Mốc cấp", draft.qua) {
                         draft = draft.copy(qua = it)
@@ -436,49 +471,56 @@ fun AutoConfigDialog(
                         }
                     }
                     Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Tự động dùng & mua KTC thuốc tăng ích (Hành trang → KTC):",
+                        color = Color(0xFFF2D18C),
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(vertical = 4.dp)
+                    )
 
-                    AutoCheckRow(
-                        label = "Tiên Thảo Lộ hết thì dùng trong túi",
-                        checked = draft.ttl,
-                        testTag = "auto_check_ttl"
-                    ) {
-                        draft = draft.copy(ttl = it)
-                    }
-                    AutoCheckRow(
-                        label = "… túi hết thì mua (20 KNB khóa)",
-                        checked = draft.ttlMua,
-                        testTag = "auto_check_ttlMua"
-                    ) {
-                        draft = draft.copy(ttlMua = it)
-                    }
-                    AutoCheckRow(
-                        label = "Tiên Thảo Lộ Đặc Biệt hết thì dùng trong túi",
-                        checked = draft.tt2,
-                        testTag = "auto_check_tt2"
-                    ) {
-                        draft = draft.copy(tt2 = it)
-                    }
-                    AutoCheckRow(
-                        label = "… túi hết thì mua (300 KNB khóa)",
-                        checked = draft.tt2Mua,
-                        testTag = "auto_check_tt2Mua"
-                    ) {
-                        draft = draft.copy(tt2Mua = it)
-                    }
-                    AutoCheckRow(
-                        label = "Quế Hoa Tửu hết thì dùng trong túi",
-                        checked = draft.qht,
-                        testTag = "auto_check_qht"
-                    ) {
-                        draft = draft.copy(qht = it)
-                    }
-                    AutoCheckRow(
-                        label = "… túi hết thì mua (20 KNB khóa)",
-                        checked = draft.qhtMua,
-                        testTag = "auto_check_qhtMua"
-                    ) {
-                        draft = draft.copy(qhtMua = it)
-                    }
+                    BuffConfigRow(
+                        title = "Tiên Thảo Lộ Đặc Biệt (8h)",
+                        useChecked = draft.tt2,
+                        buyChecked = draft.tt2Mua,
+                        buyQtyText = tt2BuyQtyText,
+                        useTag = "auto_check_tt2",
+                        buyTag = "auto_check_tt2Mua",
+                        qtyTag = "auto_num_tt2BuyQty",
+                        onToggleUse = { draft = draft.copy(tt2 = it) },
+                        onToggleBuy = { draft = draft.copy(tt2Mua = it) },
+                        onQtyChange = { tt2BuyQtyText = it }
+                    )
+                    BuffConfigRow(
+                        title = "Tiên Thảo Lộ (60p · 20 KNB)",
+                        useChecked = draft.ttl,
+                        buyChecked = draft.ttlMua,
+                        buyQtyText = ttlBuyQtyText,
+                        useTag = "auto_check_ttl",
+                        buyTag = "auto_check_ttlMua",
+                        qtyTag = "auto_num_ttlBuyQty",
+                        onToggleUse = { draft = draft.copy(ttl = it) },
+                        onToggleBuy = { draft = draft.copy(ttlMua = it) },
+                        onQtyChange = { ttlBuyQtyText = it }
+                    )
+                    BuffConfigRow(
+                        title = "Quế Hoa Tửu (60p)",
+                        useChecked = draft.qht,
+                        buyChecked = draft.qhtMua,
+                        buyQtyText = qhtBuyQtyText,
+                        useTag = "auto_check_qht",
+                        buyTag = "auto_check_qhtMua",
+                        qtyTag = "auto_num_qhtBuyQty",
+                        onToggleUse = { draft = draft.copy(qht = it) },
+                        onToggleBuy = { draft = draft.copy(qhtMua = it) },
+                        onQtyChange = { qhtBuyQtyText = it }
+                    )
+                    Text(
+                        text = "Ưu tiên dùng bình sẵn có trong Hành trang trước; chỉ khi Hành trang hết (0 bình) mới tự mua theo SL đã chọn ở Kỳ Trân Các.",
+                        color = Color(0xFF94A3B8),
+                        fontSize = 8.5.sp,
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                    )
 
                     Spacer(modifier = Modifier.height(6.dp))
                     HorizontalDivider(color = Color(0xFF7D6335))
@@ -521,7 +563,7 @@ AutoNumberRow(
                                 modifier = Modifier.padding(top = 3.dp)
                             )
                             Text(
-                                text = "Quỹ đạo Xa em ra chỉ chạy trong Leo Tháp (bước 20°: Đánh gần 90, Đánh xa 400; vượt tầng chạy về tâm map). Để Tự động tool sẽ tự nhận diện Môn phái & Chiêu chính trong game.",
+                                text = "Chế độ Xa em ra né vòng tròn trực tiếp trong Leo Tháp và tự tránh góc/tường đấu trường. Ưu tiên Boss 3 tầng phân cấp Hoàng Kim > Nâu/Cam > Xanh (tự bỏ qua Boss Sát Thủ ngoài nhiệm vụ Sát Thủ).",
                                 color = Color(0xFF94A3B8),
                                 fontSize = 9.sp,
                                 modifier = Modifier.padding(top = 4.dp)
@@ -553,6 +595,7 @@ AutoNumberRow(
                     Button(
                         onClick = {
                             onSave(tabIndex, buildDraftConfig())
+                            onZoomChange(draftZoom)
                             statusNotice = if (draft.on) {
                                 "✅ Đã lưu cài đặt cho Tab ${tabIndex + 1}"
                             } else {
@@ -576,6 +619,7 @@ AutoNumberRow(
                     Button(
                         onClick = {
                             onSaveAll(buildDraftConfig())
+                            onApplyAllZoom(draftZoom)
                             statusNotice = "✅ Đã lưu cài đặt cho tất cả $tabCount tab (chỉ chạy tab đã bật công tắc)"
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669)),
@@ -872,9 +916,9 @@ private fun MainSkill9xSelector(
     val effectiveSectKey = manualSectKey ?: selectedSkill?.sectKey ?: detectedSectKey
     val effectiveSectLabel = allSects.firstOrNull { it.first == effectiveSectKey }?.second
     val availableSkills = if (effectiveSectKey != null) {
-        AutoConfig.ALL_9X_SKILLS.filter { it.sectKey == effectiveSectKey }
+        AutoConfig.ALL_COMBAT_SKILLS.filter { it.sectKey == effectiveSectKey }
     } else {
-        AutoConfig.ALL_9X_SKILLS
+        AutoConfig.ALL_COMBAT_SKILLS
     }
 
     Column(
@@ -1186,7 +1230,347 @@ private fun AutoNumberRow(
     }
 }
 
+@Composable
+private fun TargetPrioritySelector(
+    selectedPriority: String,
+    onSelect: (String) -> Unit
+) {
+    val normalized = AutoConfig.normalizeTargetPriority(selectedPriority)
+    val options = listOf(
+        Triple(AutoConfig.TARGET_PRIO_NEAR, "Gần nhất", "auto_target_prio_near"),
+        Triple(AutoConfig.TARGET_PRIO_QUEST, "Nhiệm vụ", "auto_target_prio_quest"),
+        Triple(AutoConfig.TARGET_PRIO_BOSS, "Boss 3 tầng", "auto_target_prio_boss")
+    )
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp)
+            .testTag("auto_target_priority_section")
+    ) {
+        Text(
+            text = "Ưu tiên mục tiêu tấn công (tự bỏ qua Boss Sát Thủ ngoài nhiệm vụ)",
+            color = Color(0xFFF2D18C),
+            fontSize = 10.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(bottom = 4.dp)
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            options.forEach { (key, label, tag) ->
+                val isSelected = normalized == key
+                val shape = RoundedCornerShape(6.dp)
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 40.dp)
+                        .clip(shape)
+                        .background(if (isSelected) Color(0xFF065F46) else Color(0xBA18231E))
+                        .border(1.dp, if (isSelected) Color(0xFF10B981) else Color(0xFF7D6335), shape)
+                        .clickable { onSelect(key) }
+                        .testTag(tag),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = label,
+                        color = if (isSelected) Color.White else Color(0xFF94A3B8),
+                        fontSize = 10.sp,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AntiLagCornerSection(
+    enabled: Boolean,
+    delayText: String,
+    onToggle: (Boolean) -> Unit,
+    onDelayChange: (String) -> Unit
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp)
+            .testTag("auto_antilag_section"),
+        shape = RoundedCornerShape(6.dp),
+        color = Color(0xBA18231E),
+        border = BorderStroke(1.dp, if (enabled) Color(0xFF10B981) else Color(0xFF7D6335))
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 42.dp)
+                    .clickable { onToggle(!enabled) }
+                    .testTag("auto_check_antiLagCorner"),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Checkbox(
+                    checked = enabled,
+                    onCheckedChange = onToggle,
+                    colors = CheckboxDefaults.colors(
+                        checkedColor = Color(0xFF10B981),
+                        uncheckedColor = Color(0xFF64748B)
+                    )
+                )
+                Text(
+                    text = "Tự thoát góc lag / kẹt tường (ziczac 2 nhịp)",
+                    color = if (enabled) Color.White else Color(0xFFCBD5E1),
+                    fontSize = 10.sp,
+                    fontWeight = if (enabled) FontWeight.SemiBold else FontWeight.Normal,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            if (enabled) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 12.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "Chờ trước khi thoát (giây):",
+                        color = Color(0xFF94A3B8),
+                        fontSize = 9.5.sp,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = delayText,
+                        onValueChange = { raw ->
+                            val digits = raw.filter { it.isDigit() }
+                            onDelayChange(digits.take(2))
+                        },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = Color(0xFFF2D18C),
+                            unfocusedBorderColor = Color(0xFF5A4929),
+                            focusedTextColor = Color.White,
+                            unfocusedTextColor = Color.White
+                        ),
+                        textStyle = androidx.compose.ui.text.TextStyle(fontSize = 11.sp),
+                        modifier = Modifier
+                            .width(68.dp)
+                            .height(48.dp)
+                            .testTag("auto_num_antiLagDelaySec")
+                    )
+                    Text(
+                        text = "(5–60s)",
+                        color = Color(0xFF64748B),
+                        fontSize = 9.sp
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TabZoomSection(
+    zoomPercent: Int,
+    onZoomChange: (Int) -> Unit
+) {
+    val presets = listOf(55, 65, 75, 85, 100)
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp)
+            .testTag("auto_zoom_section"),
+        shape = RoundedCornerShape(6.dp),
+        color = Color(0xBA18231E),
+        border = BorderStroke(1.dp, Color(0xFF7D6335))
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Thu phóng giao diện Tab (Zoom %)",
+                    color = Color(0xFFF2D18C),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = "$zoomPercent%",
+                    color = Color(0xFF6EE7B7),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.testTag("auto_zoom_value")
+                )
+            }
+            Slider(
+                value = zoomPercent.toFloat(),
+                onValueChange = { v ->
+                    val stepped = ((v / 5f).roundToInt() * 5).coerceIn(30, 150)
+                    onZoomChange(stepped)
+                },
+                valueRange = 30f..150f,
+                steps = 23,
+                colors = SliderDefaults.colors(
+                    thumbColor = Color(0xFFD4AF5E),
+                    activeTrackColor = Color(0xFF10B981),
+                    inactiveTrackColor = Color(0xFF334155)
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("auto_zoom_slider")
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                presets.forEach { preset ->
+                    val isSel = zoomPercent == preset
+                    val shape = RoundedCornerShape(5.dp)
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(30.dp)
+                            .clip(shape)
+                            .background(if (isSel) Color(0xFF065F46) else Color(0xD6121B17))
+                            .border(1.dp, if (isSel) Color(0xFF10B981) else Color(0xFF5A4929), shape)
+                            .clickable { onZoomChange(preset) }
+                            .testTag("auto_zoom_preset_$preset"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "$preset%",
+                            color = if (isSel) Color.White else Color(0xFFCBD5E1),
+                            fontSize = 9.5.sp,
+                            fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BuffConfigRow(
+    title: String,
+    useChecked: Boolean,
+    buyChecked: Boolean,
+    buyQtyText: String,
+    useTag: String,
+    buyTag: String,
+    qtyTag: String,
+    onToggleUse: (Boolean) -> Unit,
+    onToggleBuy: (Boolean) -> Unit,
+    onQtyChange: (String) -> Unit
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 3.dp),
+        shape = RoundedCornerShape(6.dp),
+        color = Color(0xBA18231E),
+        border = BorderStroke(1.dp, if (useChecked || buyChecked) Color(0xFF10B981) else Color(0xFF5A4929))
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 40.dp)
+                    .clickable { onToggleUse(!useChecked) }
+                    .testTag(useTag),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Checkbox(
+                    checked = useChecked,
+                    onCheckedChange = onToggleUse,
+                    colors = CheckboxDefaults.colors(
+                        checkedColor = Color(0xFF10B981),
+                        uncheckedColor = Color(0xFF64748B)
+                    )
+                )
+                Text(
+                    text = title,
+                    color = if (useChecked) Color.White else Color(0xFFCBD5E1),
+                    fontSize = 10.sp,
+                    fontWeight = if (useChecked) FontWeight.SemiBold else FontWeight.Normal,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 10.dp, end = 4.dp, bottom = 3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 38.dp)
+                        .clickable { onToggleBuy(!buyChecked) }
+                        .testTag(buyTag),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Checkbox(
+                        checked = buyChecked,
+                        onCheckedChange = onToggleBuy,
+                        colors = CheckboxDefaults.colors(
+                            checkedColor = Color(0xFFD4AF5E),
+                            uncheckedColor = Color(0xFF64748B)
+                        )
+                    )
+                    Text(
+                        text = "Hết túi tự mua KTC",
+                        color = if (buyChecked) Color(0xFFFDE68A) else Color(0xFF94A3B8),
+                        fontSize = 9.5.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Text(
+                    text = "SL:",
+                    color = Color(0xFF94A3B8),
+                    fontSize = 9.5.sp
+                )
+                OutlinedTextField(
+                    value = buyQtyText,
+                    onValueChange = { raw ->
+                        val digits = raw.filter { it.isDigit() }
+                        onQtyChange(digits.take(3))
+                    },
+                    enabled = buyChecked,
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Color(0xFFF2D18C),
+                        unfocusedBorderColor = Color(0xFF5A4929),
+                        focusedTextColor = Color.White,
+                        unfocusedTextColor = Color.White,
+                        disabledTextColor = Color(0xFF64748B),
+                        disabledBorderColor = Color(0xFF334155)
+                    ),
+                    textStyle = androidx.compose.ui.text.TextStyle(fontSize = 11.sp),
+                    modifier = Modifier
+                        .width(64.dp)
+                        .height(46.dp)
+                        .testTag(qtyTag)
+                )
+            }
+        }
+    }
+}
+
 private fun parseClamped(text: String, max: Int): Int {
     val v = text.toIntOrNull() ?: 0
     return if (v < 0) 0 else if (v > max) max else v
+}
+
+private fun parseClampedRange(text: String, min: Int, max: Int, fallback: Int): Int {
+    val v = text.toIntOrNull() ?: return fallback.coerceIn(min, max)
+    return v.coerceIn(min, max)
 }

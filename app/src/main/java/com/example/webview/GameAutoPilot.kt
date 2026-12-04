@@ -108,7 +108,13 @@ data class AutoConfig(
     val bangPd: Boolean = false,
     val doiNguyenLieu: Set<String> = emptySet(),
     val tbk: Boolean = false,
-    val wb: Boolean = true
+    val wb: Boolean = true,
+    val targetPriority: String = TARGET_PRIO_NEAR,
+    val antiLagCorner: Boolean = true,
+    val antiLagDelaySec: Int = 12,
+    val ttlBuyQty: Int = 1,
+    val tt2BuyQty: Int = 1,
+    val qhtBuyQty: Int = 1
 ) {
     fun toJson(): JSONObject {
         val o = JSONObject()
@@ -144,6 +150,12 @@ data class AutoConfig(
         o.put("bangPd", bangPd)
         o.put("tbk", false)
         o.put("wb", wb)
+        o.put("targetPriority", normalizeTargetPriority(targetPriority))
+        o.put("antiLagCorner", antiLagCorner)
+        o.put("antiLagDelaySec", clampAntiLagDelaySec(antiLagDelaySec))
+        o.put("ttlBuyQty", clampBuyQty(ttlBuyQty))
+        o.put("tt2BuyQty", clampBuyQty(tt2BuyQty))
+        o.put("qhtBuyQty", clampBuyQty(qhtBuyQty))
 
         val arr = org.json.JSONArray()
         doiNguyenLieu.forEach { arr.put(it) }
@@ -160,11 +172,34 @@ data class AutoConfig(
         }
     }
 
+    fun resolvedTowerKiteMode(): String {
+        if (normalizeThapAfterMode(thapAfterMode) != THAP_MODE_ORBIT) return "off"
+        return when (normalizeOrbitStyle(thapNeDonStyle)) {
+            ORBIT_MELEE -> "melee"
+            ORBIT_RANGED -> "ranged"
+            else -> "auto"
+        }
+    }
+
+    fun resolvedCombatRange(): String {
+        val kiteMode = resolvedTowerKiteMode()
+        if (kiteMode == "off") return "OFF"
+        return when (kiteMode) {
+            "melee" -> ORBIT_MELEE
+            "ranged" -> ORBIT_RANGED
+            else -> resolvedOrbitCombatStyle() ?: ORBIT_RANGED
+        }
+    }
+
     companion object {
         const val K2K_MAX = 100_000
         const val LB_MUA_MAX = 100
         const val KNB_MUA_MAX = 1000
         const val KNB_GIU_MAX = 10_000_000
+        const val ANTI_LAG_DELAY_MIN = 5
+        const val ANTI_LAG_DELAY_MAX = 60
+        const val BUY_QTY_MIN = 1
+        const val BUY_QTY_MAX = 100
 
         const val ORBIT_AUTO = "AUTO"
         const val ORBIT_MELEE = "MELEE"
@@ -172,6 +207,22 @@ data class AutoConfig(
 
         const val THAP_MODE_ORBIT = "ORBIT"
         const val THAP_MODE_NORMAL = "NORMAL"
+
+        const val TARGET_PRIO_NEAR = "near"
+        const val TARGET_PRIO_QUEST = "quest"
+        const val TARGET_PRIO_BOSS = "boss"
+
+        fun normalizeTargetPriority(raw: String?): String {
+            return when (raw?.trim()?.lowercase()) {
+                TARGET_PRIO_QUEST -> TARGET_PRIO_QUEST
+                TARGET_PRIO_BOSS -> TARGET_PRIO_BOSS
+                else -> TARGET_PRIO_NEAR
+            }
+        }
+
+        fun clampAntiLagDelaySec(v: Int): Int = v.coerceIn(ANTI_LAG_DELAY_MIN, ANTI_LAG_DELAY_MAX)
+
+        fun clampBuyQty(v: Int): Int = v.coerceIn(BUY_QTY_MIN, BUY_QTY_MAX)
 
         fun normalizeThapAfterMode(raw: String?): String {
             return when (raw?.trim()?.uppercase()) {
@@ -426,10 +477,10 @@ data class AutoConfig(
             val cleaned = rawSkill?.replace(Regex("\\s*\\([^)]*\\)"), "")
             val n = normalizeTextKey(cleaned)
             if (n.isEmpty()) return null
-            // Xác định hoàn toàn theo tên chiêu (không xác định theo vũ khí)
-            return ALL_9X_SKILLS.firstOrNull { skill ->
-                n == skill.id || normalizeTextKey(skill.displayName) == n
-            } ?: ALL_9X_SKILLS.firstOrNull { skill ->
+            // Xác định hoàn toàn theo tên chiêu (hỗ trợ cả skill 90 và skill 150)
+            return ALL_COMBAT_SKILLS.firstOrNull { skill ->
+                n == skill.id || normalizeTextKey(skill.displayName.replace("[150]", "").trim()) == n
+            } ?: ALL_COMBAT_SKILLS.firstOrNull { skill ->
                 n.contains(skill.id)
             }
         }
@@ -515,7 +566,13 @@ data class AutoConfig(
                 bangPd = o.optBoolean("bangPd", DEF.bangPd),
                 doiNguyenLieu = nguyenLieuSet,
                 tbk = false,
-                wb = o.optBoolean("wb", DEF.wb)
+                wb = o.optBoolean("wb", DEF.wb),
+                targetPriority = normalizeTargetPriority(o.optString("targetPriority", DEF.targetPriority)),
+                antiLagCorner = o.optBoolean("antiLagCorner", DEF.antiLagCorner),
+                antiLagDelaySec = clampAntiLagDelaySec(o.optInt("antiLagDelaySec", DEF.antiLagDelaySec)),
+                ttlBuyQty = clampBuyQty(o.optInt("ttlBuyQty", DEF.ttlBuyQty)),
+                tt2BuyQty = clampBuyQty(o.optInt("tt2BuyQty", DEF.tt2BuyQty)),
+                qhtBuyQty = clampBuyQty(o.optInt("qhtBuyQty", DEF.qhtBuyQty))
             )
         }
 
@@ -816,7 +873,19 @@ class GameAutoPilot(
         val wasOn = cfgs[tabIndex].on
         val updated = AutoConfig.fromJson(json)
         cfgs[tabIndex] = updated
-        // Chi dong bo xuong WebView neu tab dang bat tu dong san (hoac vua bi tat);
+        val flagScript = GameScriptInjector.buildGamePatchFlagsScript(
+            targetPriority = updated.targetPriority,
+            towerKiteMode = if (updated.on) updated.resolvedTowerKiteMode() else "off",
+            combatRange = if (updated.on) updated.resolvedCombatRange() else "OFF"
+        )
+        mainHandler.post {
+            val wv = webViewAt(tabIndex)
+            val url = wv?.url
+            if (wv != null && url != null && url != "about:blank") {
+                runCatching { wv.evaluateJavascript(flagScript, null) }
+            }
+        }
+        // Chi dong bo full auto xuong WebView neu tab dang bat tu dong san (hoac vua bi tat);
         // khi tab dang bat -> bam Luu la quet va trien khai ngay lap tuc.
         if (!wasOn && !updated.on) return
         if (updated.on && (job == null || job?.isActive != true || midnightResetJob?.isActive != true || midnightTradeCardJob?.isActive != true)) {
@@ -840,9 +909,19 @@ class GameAutoPilot(
         val updated = AutoConfig.fromJson(json)
         cfgs[tabIndex] = updated
         installedUrl[tabIndex] = null
+        val flagScript = GameScriptInjector.buildGamePatchFlagsScript(
+            targetPriority = updated.targetPriority,
+            towerKiteMode = if (updated.on) updated.resolvedTowerKiteMode() else "off",
+            combatRange = if (updated.on) updated.resolvedCombatRange() else "OFF"
+        )
         if (job == null || job?.isActive != true || midnightResetJob?.isActive != true || midnightTradeCardJob?.isActive != true) start()
         val cfgJson = updated.toJson().toString()
         mainHandler.post {
+            val wv = webViewAt(tabIndex)
+            val url = wv?.url
+            if (wv != null && url != null && url != "about:blank") {
+                runCatching { wv.evaluateJavascript(flagScript, null) }
+            }
             runCatching {
                 injectTab(
                     i = tabIndex,
@@ -1019,6 +1098,7 @@ class GameAutoPilot(
     if (window.__vlmTickDelayTimer) { clearTimeout(window.__vlmTickDelayTimer); window.__vlmTickDelayTimer = 0; }
     if (window.__vlmOrbitTimer) { clearTimeout(window.__vlmOrbitTimer); clearInterval(window.__vlmOrbitTimer); window.__vlmOrbitTimer = 0; }
     if (window.__vlmAutoBtnTimer) { clearInterval(window.__vlmAutoBtnTimer); window.__vlmAutoBtnTimer = 0; }
+    if (window.__vlmAssistTimer) { clearInterval(window.__vlmAssistTimer); window.__vlmAssistTimer = 0; }
     if (window.__vlmOrbitRelease) window.__vlmOrbitRelease();
   } catch (e0) {}
 
@@ -1046,11 +1126,21 @@ class GameAutoPilot(
 
   var DEF = { on: false, theGiaoDich: false, dt: true, ldtMua: true, k2k: 0, pd: true, st: true, lbMua: 0,
     knbMua: 0, knbGiu: 0, qua: true, evHb: false, evDhb: false, khan: true, ttl: true,
-    ttlMua: false, tt2: true, tt2Mua: false, pb: true, afterDailyEnabled: false, afterDailyFarm: false, farmMap: '', tbk: false, thap: false, thapAfterMode: 'NORMAL', thapNeDon: false, thapNeDonStyle: 'AUTO', thapMainSkill: '', qht: false, qhtMua: false };
+    ttlMua: false, tt2: true, tt2Mua: false, pb: true, afterDailyEnabled: false, afterDailyFarm: false, farmMap: '', tbk: false, thap: false, thapAfterMode: 'NORMAL', thapNeDon: false, thapNeDonStyle: 'AUTO', thapMainSkill: '', qht: false, qhtMua: false,
+    targetPriority: 'near', antiLagCorner: true, antiLagDelaySec: 12, ttlBuyQty: 1, tt2BuyQty: 1, qhtBuyQty: 1 };
 
   var A = {
     cfg: Object.assign({}, DEF, CFG0 || {}),
     busy: false,
+    buffBusy: false,
+    antiLagRunning: false,
+    antiLagStuckSince: 0,
+    antiLagLastKills: null,
+    antiLagLastXp: '',
+    antiLagLastStage: '',
+    antiLagPatternIdx: 0,
+    lastBuffUseAt: { ttsp: 0, tt: 0, qht: 0 },
+    lastBuffBuyAt: { ttsp: 0, tt: 0, qht: 0 },
     userAt: 0,
     touchK: (typeof TOUCH0 === 'number' ? TOUCH0 : 0),
     cool: {},
@@ -1394,6 +1484,31 @@ class GameAutoPilot(
       A.cfg.thapNeDon = !!A.cfg.thapNeDon;
       A.cfg.thapNeDonStyle = normalizeOrbitStyleJs(A.cfg.thapNeDonStyle);
       A.cfg.thapMainSkill = String(A.cfg.thapMainSkill || '').trim();
+      var rawPrio = String(A.cfg.targetPriority || '').toLowerCase().trim();
+      A.cfg.targetPriority = (rawPrio === 'quest' || rawPrio === 'boss') ? rawPrio : 'near';
+      A.cfg.antiLagCorner = A.cfg.antiLagCorner !== false;
+      A.cfg.antiLagDelaySec = Math.min(60, Math.max(5, parseInt(A.cfg.antiLagDelaySec, 10) || 12));
+      A.cfg.ttlBuyQty = Math.min(100, Math.max(1, parseInt(A.cfg.ttlBuyQty, 10) || 1));
+      A.cfg.tt2BuyQty = Math.min(100, Math.max(1, parseInt(A.cfg.tt2BuyQty, 10) || 1));
+      A.cfg.qhtBuyQty = Math.min(100, Math.max(1, parseInt(A.cfg.qhtBuyQty, 10) || 1));
+      window.__VLM_TARGET_PRIO__ = A.cfg.targetPriority;
+      var effKite = 'off';
+      if (A.cfg.on && A.cfg.thapAfterMode === 'ORBIT') {
+        effKite = (A.cfg.thapNeDonStyle === 'MELEE') ? 'melee' : ((A.cfg.thapNeDonStyle === 'RANGED') ? 'ranged' : 'auto');
+      }
+      window.__VLM_TOWER_KITE__ = effKite;
+      if (effKite === 'off') {
+        window.__VLM_COMBAT_RANGE__ = 'OFF';
+      } else if (effKite === 'melee') {
+        window.__VLM_COMBAT_RANGE__ = 'MELEE';
+      } else if (effKite === 'ranged') {
+        window.__VLM_COMBAT_RANGE__ = 'RANGED';
+      } else if (typeof resolveOrbitStyle === 'function') {
+        var rSt = resolveOrbitStyle();
+        window.__VLM_COMBAT_RANGE__ = (rSt && rSt.style === 'melee') ? 'MELEE' : 'RANGED';
+      } else {
+        window.__VLM_COMBAT_RANGE__ = 'RANGED';
+      }
     } catch (e) {}
     if (!imm && typeof t === 'number' && t > A.touchK) A.touchK = t;
     if (!A.cfg.on || A.cfg.thapAfterMode !== 'ORBIT' || (!A.cfg.thapNeDon && !(A.cfg.afterDailyEnabled && A.cfg.thap && !A.cfg.afterDailyFarm))) {
@@ -3792,8 +3907,135 @@ class GameAutoPilot(
     return Math.max(20000, Math.min(BUFF_SCAN_MAX_MS, minRem));
   }
 
+  function readV622SaveLite() {
+    try {
+      var slotRaw = sessionStorage.getItem('jxidle_in') || localStorage.getItem('jxidle_slot') || '0';
+      var slot = parseInt(slotRaw, 10) || 0;
+      var key = slot === 0 ? 'jxidle' : ('jxidle_' + (slot + 1));
+      var raw = localStorage.getItem(key) || localStorage.getItem('jxidle');
+      if (!raw) return null;
+      var parsed = JSON.parse(raw);
+      return (parsed && typeof parsed.d === 'string') ? JSON.parse(parsed.d) : parsed;
+    } catch (e) { return null; }
+  }
+
+  function isV622InGame() {
+    try {
+      var app = document.getElementById('app');
+      var loading = document.getElementById('appLoading');
+      var gate = document.getElementById('accountGate');
+      var csel = document.getElementById('csel');
+      var heroName = document.getElementById('heroName');
+      var loadingHidden = !loading || loading.hidden || !isVis(loading);
+      var gateHidden = !gate || !isVis(gate);
+      var cselHidden = !csel || !isVis(csel);
+      return !!(app && loadingHidden && gateHidden && cselHidden && heroName && (heroName.textContent || '').trim().length > 0);
+    } catch (e) { return false; }
+  }
+
+  function isV622GameAutoOn(save) {
+    try {
+      var ctrlBtn = document.getElementById('ctrlBtn');
+      if (ctrlBtn) {
+        if (ctrlBtn.classList.contains('on')) return true;
+        if (ctrlBtn.getAttribute('aria-pressed') === 'true') return true;
+      }
+      if (save && save.ctrl === 'auto') return true;
+    } catch (e) {}
+    return false;
+  }
+
+  async function checkAutoUseBuffsV622() {
+    if (!A.cfg.on || A.cfg.thapNeDon) return false;
+    var anyActive = !!(A.cfg.ttl || A.cfg.tt2 || A.cfg.qht || A.cfg.ttlMua || A.cfg.tt2Mua || A.cfg.qhtMua);
+    if (!anyActive || A.buffBusy) return false;
+    if (!isV622InGame()) return false;
+    var bridge = window.__VLM_GAME_BUFFS__;
+    if (!bridge || typeof bridge.getState !== 'function' || typeof bridge.useBuffBottle !== 'function') {
+      return false;
+    }
+    var st = bridge.getState();
+    if (!st) return false;
+
+    var now = Date.now();
+    var specs = [
+      {
+        enabled: !!(A.cfg.tt2 || A.cfg.tt2Mua),
+        autoBuy: !!A.cfg.tt2Mua,
+        buyQty: Math.min(100, Math.max(1, parseInt(A.cfg.tt2BuyQty, 10) || 1)),
+        itemKey: 'ttsp',
+        rem: st.tt2Rem | 0,
+        count: st.ttspCount | 0,
+        label: 'Tiên Thảo Lộ Đặc Biệt'
+      },
+      {
+        enabled: !!(A.cfg.ttl || A.cfg.ttlMua),
+        autoBuy: !!A.cfg.ttlMua,
+        buyQty: Math.min(100, Math.max(1, parseInt(A.cfg.ttlBuyQty, 10) || 1)),
+        itemKey: 'tt',
+        rem: st.ttRem | 0,
+        count: st.ttCount | 0,
+        label: 'Tiên Thảo Lộ'
+      },
+      {
+        enabled: !!(A.cfg.qht || A.cfg.qhtMua),
+        autoBuy: !!A.cfg.qhtMua,
+        buyQty: Math.min(100, Math.max(1, parseInt(A.cfg.qhtBuyQty, 10) || 1)),
+        itemKey: 'qht',
+        rem: st.luckRem | 0,
+        count: st.qhtCount | 0,
+        label: 'Quế Hoa Tửu'
+      }
+    ];
+
+    A.buffBusy = true;
+    try {
+      for (var i = 0; i < specs.length; i++) {
+        var s = specs[i];
+        if (!s.enabled || s.rem > 0) continue;
+
+        if (s.count > 0) {
+          if (now - (A.lastBuffUseAt[s.itemKey] || 0) < 6000) continue;
+          A.lastBuffUseAt[s.itemKey] = now;
+          var res = bridge.useBuffBottle(s.itemKey);
+          if (res && res.ok) {
+            if (s.itemKey === 'qht') {
+              dayAdd('qht', 1);
+              markQhtUsedNow();
+            }
+            note('Tự dùng 1 ' + s.label + ' (còn ' + Math.max(0, s.count - 1) + ' trong túi)');
+            return true;
+          }
+          continue;
+        }
+
+        if (s.autoBuy && typeof bridge.buyAndUseFromKtc === 'function') {
+          if (now - (A.lastBuffBuyAt[s.itemKey] || 0) < 15000) continue;
+          A.lastBuffBuyAt[s.itemKey] = now;
+          var buyRes = await bridge.buyAndUseFromKtc(s.itemKey, s.buyQty);
+          if (buyRes && buyRes.ok) {
+            if (s.itemKey === 'qht') {
+              dayAdd('qht', buyRes.bought || 1);
+              markQhtUsedNow();
+            }
+            note('KTC: mua & dùng ' + buyRes.bought + ' ' + s.label);
+            return true;
+          }
+        }
+      }
+    } catch (eBuff) {
+    } finally {
+      A.buffBusy = false;
+    }
+    return false;
+  }
+
   async function suDungVatPhamTieuHao(I) {
     if (A.cfg.thapNeDon) return;
+    if (window.__VLM_GAME_BUFFS__ && typeof window.__VLM_GAME_BUFFS__.getState === 'function') {
+      await checkAutoUseBuffsV622();
+      return;
+    }
     if (!A.cfg.ttl && !A.cfg.tt2 && !A.cfg.qht) return;
     if ((A.cool.buff_scan_15m || 0) > Date.now()) return;
     var hud = scanHudBuffs(I);
@@ -7991,6 +8233,121 @@ class GameAutoPilot(
   }
 
   // =========================================================================
+  // THOAT GOC LAG ZICZAC 2 NHIP (checkAntiLagCorner)
+  // =========================================================================
+  var ANTI_LAG_PATTERNS = [
+    [['ArrowRight', 'ArrowDown'], ['ArrowRight', 'ArrowUp']],
+    [['ArrowLeft', 'ArrowUp'], ['ArrowLeft', 'ArrowDown']],
+    [['ArrowRight', 'ArrowUp'], ['ArrowLeft', 'ArrowUp']],
+    [['ArrowLeft', 'ArrowDown'], ['ArrowRight', 'ArrowDown']],
+    [['ArrowDown'], ['ArrowRight', 'ArrowDown']],
+    [['ArrowUp'], ['ArrowLeft', 'ArrowUp']],
+    [['ArrowRight'], ['ArrowRight', 'ArrowUp']],
+    [['ArrowLeft'], ['ArrowLeft', 'ArrowDown']]
+  ];
+
+  function dispatchAntiLagKey(type, key) {
+    try {
+      var target = document.body || window;
+      target.dispatchEvent(new KeyboardEvent(type, { key: key, bubbles: true, cancelable: true }));
+    } catch (e) {}
+  }
+
+  async function runAntiLagZigzag() {
+    var idx = A.antiLagPatternIdx % ANTI_LAG_PATTERNS.length;
+    var pair = ANTI_LAG_PATTERNS[idx];
+    var step1Keys = pair[0];
+    var step2Keys = pair[1];
+    var saveBefore = readV622SaveLite();
+    var wasAuto = isV622GameAutoOn(saveBefore);
+
+    A.antiLagRunning = true;
+    window.__vlmAntiLagRunning = true;
+    note('🌀 Thoát góc lag ziczac (' + (idx + 1) + '/' + ANTI_LAG_PATTERNS.length + ')');
+    try {
+      for (var i = 0; i < step1Keys.length; i++) dispatchAntiLagKey('keydown', step1Keys[i]);
+      await sleep(720);
+      for (var j = 0; j < step1Keys.length; j++) dispatchAntiLagKey('keyup', step1Keys[j]);
+
+      await sleep(60);
+
+      for (var k = 0; k < step2Keys.length; k++) dispatchAntiLagKey('keydown', step2Keys[k]);
+      await sleep(620);
+      for (var m = 0; m < step2Keys.length; m++) dispatchAntiLagKey('keyup', step2Keys[m]);
+
+      await sleep(90);
+      if (wasAuto) {
+        var ctrlBtn = document.getElementById('ctrlBtn');
+        if (ctrlBtn && !ctrlBtn.classList.contains('on')) {
+          try { ctrlBtn.click(); } catch (eClick) {}
+        }
+      }
+    } finally {
+      var allArrows = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
+      for (var r = 0; r < allArrows.length; r++) dispatchAntiLagKey('keyup', allArrows[r]);
+      A.antiLagRunning = false;
+      window.__vlmAntiLagRunning = false;
+      A.antiLagPatternIdx = (idx + 1) % ANTI_LAG_PATTERNS.length;
+      A.antiLagStuckSince = Date.now();
+    }
+  }
+
+  async function checkAntiLagCorner() {
+    if (!A.cfg.on || !A.cfg.antiLagCorner) {
+      A.antiLagStuckSince = 0;
+      return;
+    }
+    if (A.busy || A.antiLagRunning || !isV622InGame()) return;
+
+    var save = readV622SaveLite();
+    var townBar = document.getElementById('townBar');
+    if ((townBar && isVis(townBar)) || (save && save.mode === 'town') || !isV622GameAutoOn(save)) {
+      A.antiLagStuckSince = 0;
+      return;
+    }
+
+    var hpEl = document.getElementById('hpTxt');
+    var hpText = hpEl ? (hpEl.textContent || '').trim() : '';
+    if (/^0\s*\//.test(hpText)) {
+      A.antiLagStuckSince = 0;
+      return;
+    }
+
+    var now = Date.now();
+    var lastTouch = Math.max(A.touchK || 0, A.userAt || 0, window.__vlmLastHumanInputMs || 0);
+    if (now - lastTouch < 4000) {
+      A.antiLagStuckSince = now;
+      return;
+    }
+
+    var kills = Number(save && save.totalKills != null ? save.totalKills : 0);
+    var xpEl = document.getElementById('xpTxt');
+    var xpText = xpEl ? (xpEl.textContent || '').trim() : '';
+    var stgEl = document.getElementById('stageLbl');
+    var stageText = stgEl ? (stgEl.textContent || '').trim() : '';
+
+    var changed = (A.antiLagLastKills === null) ||
+      (kills !== A.antiLagLastKills) ||
+      (xpText !== A.antiLagLastXp) ||
+      (stageText !== A.antiLagLastStage);
+
+    var killedMore = (A.antiLagLastKills !== null && kills > A.antiLagLastKills);
+    if (changed) {
+      A.antiLagLastKills = kills;
+      A.antiLagLastXp = xpText;
+      A.antiLagLastStage = stageText;
+      A.antiLagStuckSince = now;
+      if (killedMore) A.antiLagPatternIdx = 0;
+      return;
+    }
+
+    var delaySec = Math.min(60, Math.max(5, parseInt(A.cfg.antiLagDelaySec, 10) || 12));
+    if (A.antiLagStuckSince && (now - A.antiLagStuckSince >= delaySec * 1000)) {
+      await runAntiLagZigzag();
+    }
+  }
+
+  // =========================================================================
   // LEO THAP: LAY TOA DO TRUNG TAM MAP LAM DIEM TAP TRUNG, GIU AUTO GAME BAT
   // =========================================================================
   // Chi dung phim mui ten dieu huong hoac joystick (KHONG gui W/A/S/D hay click canvas de tranh doi chieu)
@@ -8057,7 +8414,13 @@ class GameAutoPilot(
     { key: 'nhan kiem hop nhat', label: 'Nhân Kiếm Hợp Nhất' },
     { key: 'truy tinh truc nguyet', label: 'Truy Tinh Trục Nguyệt' },
     { key: 'truy phong quyet', label: 'Truy Phong Quyết' },
-    { key: 'pha thien tram', label: 'Phá Thiên Trảm' }
+    { key: 'pha thien tram', label: 'Phá Thiên Trảm' },
+    { key: 'dai luc kim cang chuong', label: 'Đại Lực Kim Cang Chưởng [150]' },
+    { key: 'hao hung tram', label: 'Hào Hùng Trảm [150]' },
+    { key: 'tung hoanh bat hoang', label: 'Tung Hoành Bát Hoang [150]' },
+    { key: 'ba vuong tam kim', label: 'Bá Vương Tạm Kim [150]' },
+    { key: 'bang vu lac tinh', label: 'Băng Vũ Lạc Tinh [150]' },
+    { key: 'giang hai no lan', label: 'Giang Hải Nộ Lan [150]' }
   ];
 
   var ORBIT_RANGED_SKILLS = [
@@ -8076,7 +8439,25 @@ class GameAutoPilot(
     { key: 'bang tung vo anh', label: 'Băng Tung Vô Ảnh' },
     { key: 'bang tam tien tu', label: 'Băng Tâm Tiên Tử' },
     { key: 'am phong thuc cot', label: 'Âm Phong Thực Cốt' },
-    { key: 'huyen am tram', label: 'Huyền Âm Trảm' }
+    { key: 'huyen am tram', label: 'Huyền Âm Trảm' },
+    { key: 'vi da hien xu', label: 'Vi Đà Hiến Xử [150]' },
+    { key: 'tam gioi quy thien', label: 'Tam Giới Quy Thiền [150]' },
+    { key: 'vo anh xuyen', label: 'Vô Ảnh Xuyên [150]' },
+    { key: 'thiet lien tu sat', label: 'Thiết Liên Tứ Sát [150]' },
+    { key: 'can khon nhat trich', label: 'Càn Khôn Nhất Trịch [150]' },
+    { key: 'hinh tieu cot lap', label: 'Hình Tiêu Cốt Lập [150]' },
+    { key: 'u hon phe anh', label: 'U Hồn Phệ Ảnh [150]' },
+    { key: 'kiem hoa van tinh', label: 'Kiếm Hoa Vãn Tinh [150]' },
+    { key: 'ngoc tuyen tam kinh', label: 'Ngọc Tuyền Tâm Kinh [150]' },
+    { key: 'bang tuoc hoat ky', label: 'Băng Tước Hoạt Kỳ [150]' },
+    { key: 'thuy anh man tu', label: 'Thủy Anh Man Tú [150]' },
+    { key: 'thoi thang luc long', label: 'Thời Thặng Lục Long [150]' },
+    { key: 'bong huynh luoc dia', label: 'Bổng Huýnh Lược Địa [150]' },
+    { key: 'tat hoa lieu nguyen', label: 'Tật Hỏa Liệu Nguyên [150]' },
+    { key: 'tao hoa thai thanh', label: 'Tạo Hóa Thái Thanh [150]' },
+    { key: 'kiem thuy tinh ha', label: 'Kiếm Thùy Tinh Hà [150]' },
+    { key: 'cuu thien cuong phong', label: 'Cửu Thiên Cương Phong [150]' },
+    { key: 'thien loi chan nhac', label: 'Thiên Lôi Chấn Nhạc [150]' }
   ];
 
   function parseCssRgb(fs) {
@@ -9297,6 +9678,12 @@ class GameAutoPilot(
   }
 
   function orbitTick() {
+    if (window.__VLM_TOWER_KITE_NATIVE__) {
+      if (O.active || O.moving || O.wasInTower || window.__vlmOrbitCanvasSpyInstalled || window.__vlmOrbitSpyActive) {
+        releaseOrbitKeys();
+      }
+      return false;
+    }
     if (!isTowerOrbitEnabled() || !isOrbitEligible()) {
       if (O.active || O.moving || O.wasInTower || window.__vlmOrbitCanvasSpyInstalled || window.__vlmOrbitSpyActive) {
         releaseOrbitKeys();
@@ -9512,6 +9899,10 @@ class GameAutoPilot(
       clearTimeout(window.__vlmOrbitTimer);
       window.__vlmOrbitTimer = 0;
     }
+    if (window.__VLM_TOWER_KITE_NATIVE__) {
+      window.__vlmOrbitTimer = setTimeout(scheduleNextOrbitTick, 5000);
+      return;
+    }
     var inTower = false;
     try { inTower = !!orbitTick(); } catch (eOrb) { inTower = false; }
     // Tối ưu thiết bị yếu / Xiaomi: 90ms khi đang trong Tháp, nghỉ 900ms ngoài Tháp (không giữ Canvas2D hook ngoài Tháp)
@@ -9525,6 +9916,15 @@ class GameAutoPilot(
     tick().catch(function () {});
     window.__vlmTickTimer = setInterval(function () { tick().catch(function () {}); }, 15000);
   }, __tabPhaseMs);
+  window.__vlmAssistTimer = setInterval(function () {
+    if (!A.cfg.on) return;
+    if (A.cfg.antiLagCorner) {
+      checkAntiLagCorner().catch(function () {});
+    }
+    if (!A.cfg.thapNeDon && (A.cfg.ttl || A.cfg.tt2 || A.cfg.qht || A.cfg.ttlMua || A.cfg.tt2Mua || A.cfg.qhtMua)) {
+      checkAutoUseBuffsV622().catch(function () {});
+    }
+  }, 3000);
   window.__vlmOrbitTimer = setTimeout(scheduleNextOrbitTick, 250);
   return 'installed';
 })();

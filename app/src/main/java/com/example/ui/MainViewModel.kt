@@ -45,6 +45,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _updateState = MutableStateFlow<UpdateCheckState>(UpdateCheckState.Idle)
     val updateState: StateFlow<UpdateCheckState> = _updateState.asStateFlow()
 
+    private val _availableUpdateRelease = MutableStateFlow<AppReleaseInfo?>(null)
+    val availableUpdateRelease: StateFlow<AppReleaseInfo?> = _availableUpdateRelease.asStateFlow()
+
+    private val _isUpdateDialogOpen = MutableStateFlow(false)
+    val isUpdateDialogOpen: StateFlow<Boolean> = _isUpdateDialogOpen.asStateFlow()
+
     private val _networkData = MutableStateFlow(NetworkDataInfo())
     val networkData: StateFlow<NetworkDataInfo> = _networkData.asStateFlow()
 
@@ -95,6 +101,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     )
     val ultraLightTabs: StateFlow<List<Boolean>> = _ultraLightTabs.asStateFlow()
 
+    private val _tabZoomPercents = MutableStateFlow(
+        (0 until TabLimits.SLOT_COUNT).map { i -> prefs.getTabZoomPercent(i) }
+    )
+    val tabZoomPercents: StateFlow<List<Int>> = _tabZoomPercents.asStateFlow()
+
     private val _autoConfigs = MutableStateFlow(
         (0 until TabLimits.SLOT_COUNT).map { i -> AutoConfig.fromJson(prefs.getAutoConfig(i)) }
     )
@@ -137,8 +148,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
-        // Tự động kiểm tra bản cập nhật mới theo đúng kênh repo riêng (tool-test hoặc clien-volamidle)
-        checkAppUpdate(silent = true)
+        // Tự động kiểm tra bản cập nhật mới mỗi 30 phút (hiển thị ký hiệu (!) khi có bản mới, không bật popup làm phiền)
+        viewModelScope.launch {
+            delay(1500L)
+            while (true) {
+                checkAppUpdate(silent = true)
+                delay(30L * 60L * 1000L)
+            }
+        }
+    }
+
+    fun openUpdateDialogOrCheck() {
+        val currentState = _updateState.value
+        if (currentState is UpdateCheckState.Downloading) {
+            _isUpdateDialogOpen.value = true
+            return
+        }
+        val knownRelease = _availableUpdateRelease.value
+        if (knownRelease != null) {
+            _updateState.value = UpdateCheckState.Available(knownRelease)
+            _isUpdateDialogOpen.value = true
+            return
+        }
+        checkAppUpdate(silent = false)
     }
 
     fun checkAppUpdate(silent: Boolean = false) {
@@ -148,13 +180,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val res = updateManager.checkLatestRelease()
             res.onSuccess { rel ->
                 if (rel != null) {
+                    _availableUpdateRelease.value = rel
                     _updateState.value = UpdateCheckState.Available(rel)
-                } else if (!silent) {
-                    _updateState.value = UpdateCheckState.UpToDate(updateRepoName)
+                    if (!silent) {
+                        _isUpdateDialogOpen.value = true
+                    }
+                } else {
+                    _availableUpdateRelease.value = null
+                    if (!silent) {
+                        _updateState.value = UpdateCheckState.UpToDate(updateRepoName)
+                        _isUpdateDialogOpen.value = false
+                    }
                 }
             }.onFailure { err ->
                 if (!silent) {
                     _updateState.value = UpdateCheckState.Error(err.message ?: "Không thể kiểm tra cập nhật")
+                    _isUpdateDialogOpen.value = true
                 }
             }
         }
@@ -162,22 +203,32 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun startUpdateDownload(release: AppReleaseInfo) {
         if (_updateState.value is UpdateCheckState.Downloading) return
+        _isUpdateDialogOpen.value = true
         viewModelScope.launch {
             _updateState.value = UpdateCheckState.Downloading(release, 0)
             val res = updateManager.downloadAndInstall(release) { pct ->
                 _updateState.value = UpdateCheckState.Downloading(release, pct)
             }
             res.onSuccess {
+                _availableUpdateRelease.value = null
+                _isUpdateDialogOpen.value = false
                 _updateState.value = UpdateCheckState.Idle
             }.onFailure { err ->
                 _updateState.value = UpdateCheckState.Error(err.message ?: "Lỗi tải bản cập nhật")
+                _isUpdateDialogOpen.value = true
             }
         }
     }
 
     fun dismissUpdateDialog() {
         if (_updateState.value !is UpdateCheckState.Downloading) {
-            _updateState.value = UpdateCheckState.Idle
+            _isUpdateDialogOpen.value = false
+            val knownRelease = _availableUpdateRelease.value
+            _updateState.value = if (knownRelease != null) {
+                UpdateCheckState.Available(knownRelease)
+            } else {
+                UpdateCheckState.Idle
+            }
         }
     }
 
@@ -301,6 +352,32 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _ultraLightTabs.value = mutable
         }
         tabManager.setTabUltraLight(tabIndex, enabled)
+    }
+
+    fun setTabZoomPercent(tabIndex: Int, zoomPercent: Int) {
+        if (tabIndex !in 0 until TabLimits.SLOT_COUNT) return
+        val clamped = zoomPercent.coerceIn(30, 150)
+        prefs.setTabZoomPercent(tabIndex, clamped)
+        val mutable = _tabZoomPercents.value.toMutableList()
+        if (tabIndex in mutable.indices) {
+            mutable[tabIndex] = clamped
+            _tabZoomPercents.value = mutable
+        }
+        tabManager.setTabZoomPercent(tabIndex, clamped)
+    }
+
+    fun setAllTabsZoomPercent(zoomPercent: Int) {
+        val clamped = zoomPercent.coerceIn(30, 150)
+        val count = tabManager.tabCountState.value.coerceIn(1, TabLimits.SLOT_COUNT)
+        val mutable = _tabZoomPercents.value.toMutableList()
+        for (i in 0 until count) {
+            prefs.setTabZoomPercent(i, clamped)
+            if (i in mutable.indices) {
+                mutable[i] = clamped
+            }
+            tabManager.setTabZoomPercent(i, clamped)
+        }
+        _tabZoomPercents.value = mutable
     }
 
     fun syncSellExcessItems() {

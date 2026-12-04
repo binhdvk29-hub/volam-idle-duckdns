@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Menu
@@ -32,6 +33,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -82,6 +84,7 @@ fun GameStatusStrip(
     characterStatsList: List<CharacterStats>,
     selectedTabIndex: Int,
     isDownloading: Boolean,
+    updateBadgeSymbol: String? = null,
     onSelectTab: (Int) -> Unit,
     onOpenSidebar: () -> Unit,
     onOpenControlSheet: (Int) -> Unit,
@@ -163,6 +166,7 @@ fun GameStatusStrip(
                         tabManager = tabManager,
                         selectedTabIndex = safeSelected,
                         isDownloading = isDownloading,
+                        updateBadgeSymbol = updateBadgeSymbol,
                         onOpenControlSheet = onOpenControlSheet,
                         modifier = Modifier
                             .width(44.dp)
@@ -225,6 +229,7 @@ fun GameStatusStrip(
                         tabManager = tabManager,
                         selectedTabIndex = safeSelected,
                         isDownloading = isDownloading,
+                        updateBadgeSymbol = updateBadgeSymbol,
                         onOpenControlSheet = onOpenControlSheet,
                         modifier = Modifier
                             .width(44.dp)
@@ -352,6 +357,7 @@ private fun OverflowCell(
     tabManager: GameTabManager,
     selectedTabIndex: Int,
     isDownloading: Boolean,
+    updateBadgeSymbol: String? = null,
     onOpenControlSheet: (Int) -> Unit,
     modifier: Modifier
 ) {
@@ -364,7 +370,13 @@ private fun OverflowCell(
                     onOpenControlSheet(selectedTabIndex)
                 }
             )
-            .semantics { contentDescription = "Mở bảng điều khiển nhanh" }
+            .semantics {
+                contentDescription = if (updateBadgeSymbol != null) {
+                    "Mở bảng điều khiển nhanh (có thông báo cập nhật)"
+                } else {
+                    "Mở bảng điều khiển nhanh"
+                }
+            }
             .testTag("strip_overflow_button"),
         contentAlignment = Alignment.Center
     ) {
@@ -374,6 +386,28 @@ private fun OverflowCell(
             tint = if (isDownloading) IconTintActive else IconTint,
             modifier = Modifier.size(18.dp)
         )
+        if (!updateBadgeSymbol.isNullOrBlank()) {
+            val badgeColor = if (updateBadgeSymbol == "⬇") Color(0xFF0284C7) else Color(0xFFDC2626)
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 3.dp, end = 6.dp)
+                    .size(13.dp)
+                    .clip(CircleShape)
+                    .background(badgeColor)
+                    .border(1.dp, Color(0xFFFDE68A), CircleShape)
+                    .testTag("strip_update_badge"),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = updateBadgeSymbol,
+                    color = Color.White,
+                    fontSize = 8.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1
+                )
+            }
+        }
     }
 }
 

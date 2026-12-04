@@ -197,12 +197,20 @@ fun MainScreen(
     val isHideGameSynced by viewModel.isHideGameSynced.collectAsState()
     val isPcMode by viewModel.isPcMode.collectAsState()
     val ultraLightTabs by viewModel.ultraLightTabs.collectAsState()
+    val tabZoomPercents by viewModel.tabZoomPercents.collectAsState()
     val isPcModeEffective = isPcMode
     val autoConfigs by viewModel.autoConfigs.collectAsState()
     val autoDialogTabIndex by viewModel.autoDialogTabIndex.collectAsState()
     val tabCount by viewModel.tabCount.collectAsState()
     val tabCountWarnShown by viewModel.tabCountWarnShown.collectAsState()
     val updateState by viewModel.updateState.collectAsState()
+    val availableUpdateRelease by viewModel.availableUpdateRelease.collectAsState()
+    val isUpdateDialogOpen by viewModel.isUpdateDialogOpen.collectAsState()
+    val updateBadgeSymbol = when {
+        updateState is UpdateCheckState.Downloading -> "⬇"
+        availableUpdateRelease != null || updateState is UpdateCheckState.Available -> "!"
+        else -> null
+    }
 
     val isControlSheetOpen by viewModel.isControlSheetOpen.collectAsState()
     val controlSheetTabIndex by viewModel.controlSheetTabIndex.collectAsState()
@@ -271,6 +279,7 @@ fun MainScreen(
                             selectedTabIndex = selectedTabIndex,
                             layoutMode = layoutMode,
                             isDownloading = isDownloading,
+                            updateBadgeSymbol = updateBadgeSymbol,
                             onSelectTab = { viewModel.selectTab(it) },
                             onOpenControlSheet = { viewModel.openControlSheet(it) },
                             onOpenSidebar = {
@@ -363,6 +372,7 @@ fun MainScreen(
                             selectedTabIndex = selectedTabIndex,
                             layoutMode = layoutMode,
                             isDownloading = isDownloading,
+                            updateBadgeSymbol = updateBadgeSymbol,
                             onSelectTab = { viewModel.selectTab(it) },
                             onOpenControlSheet = { viewModel.openControlSheet(it) },
                             onOpenSidebar = {
@@ -429,17 +439,22 @@ fun MainScreen(
                     val cur = ultraLightTabs.getOrNull(controlSheetTabIndex) == true
                     viewModel.setTabUltraLight(controlSheetTabIndex, !cur)
                 },
+                tabZoomPercent = tabZoomPercents.getOrElse(controlSheetTabIndex) { 100 },
+                onChangeTabZoom = { zoom ->
+                    viewModel.setTabZoomPercent(controlSheetTabIndex, zoom)
+                },
                 isTestChannel = viewModel.isTestChannel,
                 gameLogs = gameLogs,
                 onClearGameLogs = { viewModel.clearGameLogs() },
                 updateStatusLabel = when (val u = updateState) {
                     is UpdateCheckState.Checking -> "⏳ Đang kiểm..."
                     is UpdateCheckState.Downloading -> "⬇️ ${u.progressPercent}%"
-                    is UpdateCheckState.Available -> "⬆️ Có bản mới!"
+                    is UpdateCheckState.Available -> "Cập nhật (!)"
                     is UpdateCheckState.UpToDate -> "✅ Mới nhất"
-                    else -> "🔄 Cập nhật"
+                    else -> if (availableUpdateRelease != null) "Cập nhật (!)" else "🔄 Cập nhật"
                 },
-                onCheckUpdate = { viewModel.checkAppUpdate(silent = false) }
+                updateBadgeSymbol = updateBadgeSymbol,
+                onCheckUpdate = { viewModel.openUpdateDialogOrCheck() }
             )
 
             if (isSleepMode) {
@@ -489,68 +504,73 @@ fun MainScreen(
                     configs = autoConfigs,
                     characterName = tabCharName,
                     characterSects = tabSects,
+                    tabZoomPercent = tabZoomPercents.getOrElse(safeTab) { 100 },
                     onSelectTab = { newTab -> viewModel.switchAutoDialogTab(newTab) },
                     onToggleAuto = { tIdx, enabled, updated ->
                         viewModel.setAutoEnabled(tIdx, enabled, updated)
                     },
                     onSave = { tIdx, updated -> viewModel.saveAutoConfig(tIdx, updated) },
                     onSaveAll = { updated -> viewModel.saveAllAutoConfig(updated) },
+                    onZoomChange = { zoom -> viewModel.setTabZoomPercent(safeTab, zoom) },
+                    onApplyAllZoom = { zoom -> viewModel.setAllTabsZoomPercent(zoom) },
                     onResetCounters = { tIdx -> viewModel.resetAutoDailyCounters(tIdx) },
                     onDismiss = { viewModel.dismissAutoConfigDialog() }
                 )
             }
 
-            when (val uState = updateState) {
-                is UpdateCheckState.Available -> {
-                    val rel = uState.release
-                    val channelLabel = if (rel.isTestChannel) "Kênh TEST (${rel.repo})" else "Kênh CHÍNH (${rel.repo})"
-                    AlertDialog(
-                        onDismissRequest = { viewModel.dismissUpdateDialog() },
-                        title = { Text("Cập nhật mới ${rel.tagName}") },
-                        text = {
-                            Text(
-                                buildString {
-                                    append("$channelLabel\n")
-                                    append("Hiện tại: v${viewModel.appVersionName} → Mới: v${rel.versionName}\n")
-                                    if (rel.releaseNotes.isNotBlank()) {
-                                        append("\n${rel.releaseNotes}")
+            if (isUpdateDialogOpen || updateState is UpdateCheckState.Downloading || updateState is UpdateCheckState.Error) {
+                when (val uState = updateState) {
+                    is UpdateCheckState.Available -> {
+                        val rel = uState.release
+                        val channelLabel = if (rel.isTestChannel) "Kênh TEST (${rel.repo})" else "Kênh CHÍNH (${rel.repo})"
+                        AlertDialog(
+                            onDismissRequest = { viewModel.dismissUpdateDialog() },
+                            title = { Text("Cập nhật mới ${rel.tagName}") },
+                            text = {
+                                Text(
+                                    buildString {
+                                        append("$channelLabel\n")
+                                        append("Hiện tại: v${viewModel.appVersionName} → Mới: v${rel.versionName}\n")
+                                        if (rel.releaseNotes.isNotBlank()) {
+                                            append("\n${rel.releaseNotes}")
+                                        }
                                     }
+                                )
+                            },
+                            confirmButton = {
+                                TextButton(onClick = { viewModel.startUpdateDownload(rel) }) {
+                                    Text("Tải & Cài ngay")
                                 }
-                            )
-                        },
-                        confirmButton = {
-                            TextButton(onClick = { viewModel.startUpdateDownload(rel) }) {
-                                Text("Tải & Cài ngay")
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { viewModel.dismissUpdateDialog() }) {
+                                    Text("Để sau")
+                                }
                             }
-                        },
-                        dismissButton = {
-                            TextButton(onClick = { viewModel.dismissUpdateDialog() }) {
-                                Text("Để sau")
+                        )
+                    }
+                    is UpdateCheckState.Downloading -> {
+                        AlertDialog(
+                            onDismissRequest = {},
+                            title = { Text("Đang tải bản cập nhật...") },
+                            text = { Text("Đang tải ${uState.release.apkFileName}: ${uState.progressPercent}%") },
+                            confirmButton = {}
+                        )
+                    }
+                    is UpdateCheckState.Error -> {
+                        AlertDialog(
+                            onDismissRequest = { viewModel.dismissUpdateDialog() },
+                            title = { Text("Kiểm tra cập nhật") },
+                            text = { Text(uState.message) },
+                            confirmButton = {
+                                TextButton(onClick = { viewModel.dismissUpdateDialog() }) {
+                                    Text("Đóng")
+                                }
                             }
-                        }
-                    )
+                        )
+                    }
+                    else -> Unit
                 }
-                is UpdateCheckState.Downloading -> {
-                    AlertDialog(
-                        onDismissRequest = {},
-                        title = { Text("Đang tải bản cập nhật...") },
-                        text = { Text("Đang tải ${uState.release.apkFileName}: ${uState.progressPercent}%") },
-                        confirmButton = {}
-                    )
-                }
-                is UpdateCheckState.Error -> {
-                    AlertDialog(
-                        onDismissRequest = { viewModel.dismissUpdateDialog() },
-                        title = { Text("Kiểm tra cập nhật") },
-                        text = { Text(uState.message) },
-                        confirmButton = {
-                            TextButton(onClick = { viewModel.dismissUpdateDialog() }) {
-                                Text("Đóng")
-                            }
-                        }
-                    )
-                }
-                else -> Unit
             }
         }
     }

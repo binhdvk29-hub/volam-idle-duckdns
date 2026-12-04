@@ -23,10 +23,63 @@ object GameScriptInjector {
         """.trimIndent()
     }
 
+    private const val BASE_LAYOUT_FIX_CSS = """
+        body.u20 #panel {
+            max-width: calc(100vw - 12px) !important;
+            max-height: calc(100vh - 16px) !important;
+            overflow: auto !important;
+            box-sizing: border-box !important;
+        }
+        body.u20 #panel .tab,
+        body.u2m #panel .tab {
+            height: auto !important;
+            min-height: 100%;
+            overflow: visible !important;
+        }
+        body.u2m #app {
+            width: 100vw !important;
+            max-width: 100vw !important;
+        }
+        body.u2m #panel {
+            overflow: auto !important;
+        }
+        body.u2m #tabs button {
+            font-size: 9px !important;
+            text-overflow: ellipsis !important;
+        }
+        body #modal .mbox {
+            max-width: calc(100vw - 16px) !important;
+            max-height: calc(100vh - 16px) !important;
+            overflow: auto !important;
+        }
+        @media (max-width: 780px) {
+            body.u20.u20win[data-u2t=inv] #panel {
+                left: 50% !important;
+                right: auto !important;
+                transform: translateX(-50%) !important;
+            }
+        }
+        @media (max-height: 620px) {
+            body.u20 #panel {
+                top: 8px !important;
+                max-height: calc(100vh - 16px) !important;
+            }
+        }
+        @media (max-width: 540px) {
+            body #panel .u2char,
+            body #panel .u2forge,
+            body #panel .u2quest {
+                grid-template-columns: minmax(0, 1fr) !important;
+            }
+        }
+    """
+
     fun buildAdjustViewportScript(): String {
+        val layoutFixCssEscaped = BASE_LAYOUT_FIX_CSS.trimIndent()
         return """
         try {
-            if (!document.getElementById('__vl_mobile_opt_style') && document.head) {
+            const headOrDoc = document.head || document.documentElement;
+            if (!document.getElementById('__vl_mobile_opt_style') && headOrDoc) {
                 const st = document.createElement('style');
                 st.id = '__vl_mobile_opt_style';
                 st.textContent = `
@@ -51,7 +104,13 @@ object GameScriptInjector {
                         }
                     }
                 `;
-                document.head.appendChild(st);
+                headOrDoc.appendChild(st);
+            }
+            if (!document.getElementById('__vlm_base_layout_fix_css') && headOrDoc) {
+                const fixEl = document.createElement('style');
+                fixEl.id = '__vlm_base_layout_fix_css';
+                fixEl.textContent = `$layoutFixCssEscaped`;
+                headOrDoc.appendChild(fixEl);
             }
             window.dispatchEvent(new Event('resize'));
             if (document.body) {
@@ -60,6 +119,381 @@ object GameScriptInjector {
             }
         } catch(e) {}
         """.trimIndent()
+    }
+
+    fun buildGamePatchFlagsScript(
+        targetPriority: String,
+        towerKiteMode: String,
+        combatRange: String
+    ): String {
+        val safePrio = when (targetPriority.trim().lowercase()) {
+            "quest" -> "quest"
+            "boss" -> "boss"
+            else -> "near"
+        }
+        val safeKite = when (towerKiteMode.trim().lowercase()) {
+            "melee" -> "melee"
+            "ranged" -> "ranged"
+            "off" -> "off"
+            else -> "auto"
+        }
+        val safeRange = when (combatRange.trim().uppercase()) {
+            "MELEE" -> "MELEE"
+            "OFF" -> "OFF"
+            else -> "RANGED"
+        }
+        return """
+        (function(){
+            try {
+                window.__VLM_TARGET_PRIO__ = '$safePrio';
+                window.__VLM_TOWER_KITE__ = '$safeKite';
+                window.__VLM_COMBAT_RANGE__ = '$safeRange';
+            } catch(e) {}
+        })();
+        """.trimIndent()
+    }
+
+    /**
+     * Vá trực tiếp mã nguồn /app/game.js (bản v622):
+     * - Loại trừ Boss Sát Thủ khi không làm nhiệm vụ Sát Thủ (__vlmIsSatThu / __vlmDoingSatThu)
+     * - Ưu tiên mục tiêu near / quest / boss 3 tầng (boss3tier)
+     * - Né vòng tròn quanh quái khi Leo Tháp tránh góc/tường (__vlmTowerKiteStep / __vlmIsSafeTowerPos)
+     * - Cầu nối đọc/dùng/mua KTC bình buff Tiên Thảo Lộ / ĐB / Quế Hoa Tửu (window.__VLM_GAME_BUFFS__)
+     */
+    fun patchGameScriptSource(code: String): String {
+        var patched = code
+
+        val isSatThuHelper = """
+var __vlmIsSatThu = (s) => Boolean(s && (s.sat || s.satG || /sát thủ/i.test(s.n || "") || /^hộ vệ\s*·/i.test(s.n || "")));
+var __vlmDoingSatThu = () => o.mode === "quest" && !!l.sat && !l.dg && !l.tower && !l.battlefield;
+""".trimStart()
+
+        val oDAnchor = "  const A = l.P,\n    n = _1().filter(target => !(typeof arenaSimulator !== \"undefined\" && arenaSimulator?.isHidden?.(target)));\n  if (!n.length) return 0.3;"
+        val oDRepl = "  const A = l.P,\n" +
+            "    n = _1().filter(target => !(typeof arenaSimulator !== \"undefined\" && arenaSimulator?.isHidden?.(target)) && (__vlmDoingSatThu() || !__vlmIsSatThu(target)));\n" +
+            "  if (!n.length) { if (l.moveTo && !__vlmDoingSatThu() && __vlmIsSatThu(l.moveTo)) l.moveTo = null; return 0.3; }"
+        if (patched.contains(oDAnchor)) {
+            patched = patched.replace(oDAnchor, oDRepl)
+        }
+
+        val qsSatAnchor = "  if (A && (A.sat || A.satG)) return !0;"
+        val qsSatRepl = "  if (A && (A.sat || A.satG)) return __vlmDoingSatThu();"
+        if (patched.contains(qsSatAnchor)) {
+            patched = patched.replace(qsSatAnchor, qsSatRepl)
+        }
+
+        val iDAnchor = "  let a = A,\n    i = !1;"
+        val iDRepl = "  let a = __vlmDoingSatThu() ? A : A.filter((w) => !__vlmIsSatThu(w)),\n    i = !1;\n  if (!a.length) a = A;"
+        if (patched.contains(iDAnchor)) {
+            patched = patched.replace(iDAnchor, iDRepl)
+        }
+
+        val questAnchor = "if (n && o.mode === \"quest\" && typeof Qs == \"function\") {"
+        val questRepl = "if (n && (window.__VLM_TARGET_PRIO__ === \"quest\" || (window.__VLM_TARGET_PRIO__ !== \"boss\" && o.mode === \"quest\")) && typeof Qs == \"function\") {"
+        if (patched.contains(questAnchor)) {
+            patched = patched.replace(questAnchor, questRepl)
+        }
+
+        val questConcatAnchor = "((a = w.length ? u.concat(w) : u), (i = !0));"
+        val questConcatRepl = "((a = window.__VLM_TARGET_PRIO__ === \"quest\" ? u : (w.length ? u.concat(w) : u)), (i = !0));"
+        if (patched.contains(questConcatAnchor)) {
+            patched = patched.replace(questConcatAnchor, questConcatRepl)
+        }
+
+        val jdAnchor = "var jd = () => (o.tgtPri === \"near\" ? \"near\" : o.tgtPri || o.bossFirst ? \"hk\" : \"near\");"
+        val jdRepl = isSatThuHelper +
+            "var jd = () => { const p = window.__VLM_TARGET_PRIO__; if (p === \"boss\") return \"boss3tier\"; if (p === \"quest\") return \"near\"; if (p === \"near\") return \"near\"; return (o.tgtPri === \"near\" ? \"near\" : o.tgtPri || o.bossFirst ? \"hk\" : \"near\"); };"
+        if (patched.contains(jdAnchor)) {
+            patched = patched.replace(jdAnchor, jdRepl)
+        }
+
+        val jDAnchor = "  hk: (s) => (s.goldBoss ? 2 : s.cls === \"boss\" ? 1 : 0),"
+        val jDRepl = "  boss3tier: (s) => (s.goldBoss ? 3 : s.cls === \"boss\" ? 2 : s.cls === \"elite\" ? 1 : 0),\n  hk: (s) => (s.goldBoss ? 2 : s.cls === \"boss\" ? 1 : 0),"
+        if (patched.contains(jDAnchor)) {
+            patched = patched.replace(jDAnchor, jDRepl)
+        }
+
+        val towerKiteHelper = """
+window.__VLM_GAME_PATCHED__ = true;
+window.__VLM_TOWER_KITE_NATIVE__ = true;
+var __vlmIsSafeTowerPos = function (x, y) {
+  const bw = (Z0 && Z0.bounds && Z0.bounds.w) || 3072;
+  const bh = (Z0 && Z0.bounds && Z0.bounds.h) || 3072;
+  const padX = Math.min(175, bw * 0.14);
+  const padY = Math.min(145, bh * 0.14);
+  if (x < padX || x > bw - padX || y < padY + 30 || y > bh - padY) return false;
+  if (typeof wt === "function") {
+    if (!wt(x, y)) return false;
+    if (!wt(x + 26, y) || !wt(x - 26, y) || !wt(x, y + 16) || !wt(x, y - 16)) return false;
+  }
+  return true;
+};
+
+var __vlmTowerKiteStep = function (dt) {
+  const kiteMode = window.__VLM_TOWER_KITE__ || "auto";
+  if (kiteMode === "off" || !l.tower || l.town || l.dg || l.battlefield || l.deadT > 0 || l.stunT > 0) return;
+  if (${'$'}1() || hA() || actorActionLocked(v)) return;
+  if (typeof Y !== "undefined" && Y.hasMovementInput && Y.hasMovementInput()) return;
+
+  const live = _1().filter((e) => !e.dead && e.hp > 0);
+  if (!live.length) return;
+
+  const mainSkill = l.P && l.P.main;
+  const rawReach = mainSkill
+    ? (mainSkill.geo && mainSkill.geo.k === "self" ? (mainSkill.geo.r || mainSkill.rad) : mainSkill.rad)
+    : 140;
+
+  let isRanged = false;
+  if (kiteMode === "melee") isRanged = false;
+  else if (kiteMode === "ranged") isRanged = true;
+  else isRanged = mainSkill ? (!mainSkill.melee && rawReach >= 130) : (window.__VLM_COMBAT_RANGE__ !== "MELEE");
+
+  // Với cận chiến: chỉ chạy vòng né trong lúc hồi chiêu; khi sắp ra chiêu thì để auto áp sát đánh
+  if (!isRanged && l.atkT <= 0.08) return;
+
+  let sumX = 0, sumY = 0, minD = Infinity, nearest = live[0], maxMReach = 60;
+  for (const e of live) {
+    sumX += e.x;
+    sumY += e.y;
+    const d = q0(v, e);
+    const mr = e.ranged ? (e.reach || 200) : Math.max(((e.r || 17) + 24) / QA, Math.min(e.reach || 0, 90));
+    if (d < minD) {
+      minD = d;
+      nearest = e;
+      maxMReach = mr;
+    }
+  }
+
+  const focusTgt = (l.tgt && !l.tgt.dead && l.tgt.hp > 0 && live.includes(l.tgt)) ? l.tgt : nearest;
+  const cx = sumX / live.length;
+  const cy = sumY / live.length;
+  // Tâm quây quái: kết hợp mục tiêu chính (65%) và tâm đàn quái (35%) để vừa gom quái vừa không mất tầm chiêu
+  const ox = focusTgt.x * 0.65 + cx * 0.35;
+  const oy = focusTgt.y * 0.65 + cy * 0.35;
+
+  const effSkillR = Math.max(135, rawReach || 220);
+  const orbitR = isRanged
+    ? Math.max(105, Math.min(effSkillR * 0.85, Math.max(maxMReach + 55, effSkillR * 0.72)))
+    : Math.max(95, Math.min(145, maxMReach + 42));
+  const safeMin = isRanged
+    ? Math.min(orbitR - 12, maxMReach + 34)
+    : Math.max(70, maxMReach + 22);
+
+  // Nếu quái áp sát quá gần vòng nguy hiểm, không để l.moveTo kéo nhân vật lao thẳng vào quái
+  if (isRanged && l.moveTo && minD < safeMin && q0(v, focusTgt) <= effSkillR * 0.94) {
+    l.moveTo = null;
+  }
+
+  l.__vlmKiteDir = l.__vlmKiteDir || 1;
+  l.__vlmKiteFlipT = l.__vlmKiteFlipT || 0;
+  l.__vlmKiteStuckT = l.__vlmKiteStuckT || 0;
+  if (l.__vlmKiteLastX == null) {
+    l.__vlmKiteLastX = v.x;
+    l.__vlmKiteLastY = v.y;
+  }
+  l.__vlmKiteStuckT += dt;
+  if (l.__vlmKiteStuckT >= 0.45) {
+    const moved = Math.hypot(v.x - l.__vlmKiteLastX, v.y - l.__vlmKiteLastY);
+    l.__vlmKiteLastX = v.x;
+    l.__vlmKiteLastY = v.y;
+    l.__vlmKiteStuckT = 0;
+    if (moved < 4) {
+      l.__vlmKiteDir *= -1;
+      l.__vlmKiteFlipT = l.clock || 0;
+      l.__vlmKiteEscapeT = 0.7;
+    }
+  }
+  if (l.__vlmKiteEscapeT > 0) l.__vlmKiteEscapeT = Math.max(0, l.__vlmKiteEscapeT - dt);
+
+  const bw = (Z0 && Z0.bounds && Z0.bounds.w) || 3072;
+  const bh = (Z0 && Z0.bounds && Z0.bounds.h) || 3072;
+  const arenaCx = bw * 0.5;
+  const arenaCy = bh * 0.5;
+
+  const ix = (v.x - ox) / QA;
+  const iy = ((v.y - oy) * 2) / QA;
+  const baseAng = Math.atan2(iy, ix);
+  const desiredR = minD < safeMin ? orbitR + 22 : orbitR;
+
+  const candidates = [
+    { ang: baseAng + l.__vlmKiteDir * 0.55, rad: desiredR, dir: l.__vlmKiteDir, bias: 18 },
+    { ang: baseAng + l.__vlmKiteDir * 0.95, rad: desiredR, dir: l.__vlmKiteDir, bias: 10 },
+    { ang: baseAng + l.__vlmKiteDir * 0.45, rad: Math.max(95, desiredR - 25), dir: l.__vlmKiteDir, bias: 6 },
+    { ang: baseAng - l.__vlmKiteDir * 0.65, rad: desiredR, dir: -l.__vlmKiteDir, bias: 0 },
+    { ang: baseAng - l.__vlmKiteDir * 1.05, rad: desiredR, dir: -l.__vlmKiteDir, bias: -4 }
+  ];
+
+  // Bổ sung điểm kéo về tâm đấu trường nếu nhân vật đang gần góc/mép tường
+  const centerAng = Math.atan2(((arenaCy - oy) * 2) / QA, (arenaCx - ox) / QA);
+  candidates.push({ ang: centerAng, rad: desiredR, dir: l.__vlmKiteDir, bias: !__vlmIsSafeTowerPos(v.x, v.y) || l.__vlmKiteEscapeT > 0 ? 28 : -10 });
+
+  let best = null;
+  let bestScore = -1e9;
+  const maxSkillCap = isRanged ? effSkillR * 0.95 : orbitR * 1.3;
+
+  for (const c of candidates) {
+    const tx = ox + Math.cos(c.ang) * c.rad * QA;
+    const ty = oy + Math.sin(c.ang) * c.rad * QA * 0.5;
+    if (typeof wt === "function" && !wt(tx, ty)) continue;
+    if (typeof ${'$'}5 === "function" && !${'$'}5(v.x, v.y, tx, ty)) continue;
+
+    let score = c.bias;
+    if (__vlmIsSafeTowerPos(tx, ty)) score += 60;
+    else score -= 45;
+
+    const dNear = q0({ x: tx, y: ty }, nearest);
+    if (dNear >= safeMin) score += 35;
+    else score -= (safeMin - dNear) * 1.2;
+
+    const dFoc = q0({ x: tx, y: ty }, focusTgt);
+    if (dFoc <= maxSkillCap) score += 20;
+    else score -= (dFoc - maxSkillCap) * 0.6;
+
+    // Ưu tiên điểm gần tâm bản đồ hơn nếu đang ở rìa
+    const distFromCenter = Math.hypot(tx - arenaCx, ty - arenaCy);
+    score -= distFromCenter * 0.015;
+
+    if (score > bestScore) {
+      bestScore = score;
+      best = { tx, ty, dir: c.dir };
+    }
+  }
+
+  let goalX, goalY;
+  if (best) {
+    if (best.dir !== l.__vlmKiteDir && (l.clock || 0) - l.__vlmKiteFlipT > 0.7) {
+      l.__vlmKiteDir = best.dir;
+      l.__vlmKiteFlipT = l.clock || 0;
+    }
+    goalX = best.tx;
+    goalY = best.ty;
+  } else {
+    // Dự phòng: chạy về trung tâm đấu trường nếu tất cả hướng quanh quái bị kẹt
+    goalX = arenaCx;
+    goalY = arenaCy;
+  }
+
+  const dx = goalX - v.x;
+  const dy = goalY - v.y;
+  const dist = Math.hypot(dx, dy);
+  if (dist < 4) return;
+
+  const step = 150 * Ra() * dt;
+  const ux = dx / dist;
+  const uy = dy / dist;
+  const moved = typeof gt === "function"
+    ? gt(v, v.x + ux * step, v.y + uy * step)
+    : false;
+  if (moved) {
+    v.face = ux >= 0 ? 1 : -1;
+    if (typeof kn === "function" && v.act !== "at") v.dir = kn(ux, uy);
+  } else if (typeof wa === "function") {
+    wa(v, goalX, goalY, step);
+  }
+};
+""".trimIndent()
+
+        val buffBridgeHelper = """
+window.__VLM_GAME_BUFFS__ = {
+  getState: function () {
+    if (typeof o === "undefined" || !o || !o.fac) return null;
+    const now = Date.now();
+    const buf = o.buf || {};
+    const remSec = function (k) {
+      const e = buf[k];
+      return e && e.until > now ? Math.max(0, Math.round((e.until - now) / 1000)) : 0;
+    };
+    const countInv = function (k) {
+      if (!Array.isArray(o.inv)) return 0;
+      let total = 0;
+      for (const it of o.inv) {
+        if (it && it.ktc && it.ktc.k === k) total += (it.ktc.c | 0);
+      }
+      return total;
+    };
+    return {
+      ttRem: remSec("tt"),
+      tt2Rem: remSec("tt2"),
+      luckRem: remSec("luck"),
+      ttCount: countInv("tt"),
+      ttspCount: countInv("ttsp"),
+      qhtCount: countInv("qht")
+    };
+  },
+  useBuffBottle: function (itemKey) {
+    if (typeof o === "undefined" || !o || !o.fac || !Array.isArray(o.inv)) {
+      return { ok: false, reason: "no_char" };
+    }
+    if (typeof c6 !== "function") return { ok: false, reason: "no_fn" };
+    const item = o.inv.find(function (a) {
+      return a && a.ktc && a.ktc.k === itemKey && (a.ktc.c | 0) > 0;
+    });
+    if (!item) return { ok: false, reason: "empty" };
+    return { ok: !!c6(item) };
+  },
+  buyAndUseFromKtc: async function (itemKey, reqQty) {
+    if (typeof o === "undefined" || !o || !o.fac) {
+      return { ok: false, reason: "no_char" };
+    }
+    if (window.__vlmKtcBuyBusy) return { ok: false, reason: "busy" };
+    if (typeof J0 === "undefined" || typeof u6 !== "function") {
+      return { ok: false, reason: "no_fn" };
+    }
+    const entry = J0.find(function (x) {
+      return x && x.k === itemKey;
+    });
+    if (!entry) return { ok: false, reason: "not_found" };
+    const inShop = typeof e5 !== "undefined" && Array.isArray(e5)
+      ? e5.some(function (cat) {
+          return Array.isArray(cat[1]) && cat[1].includes(itemKey);
+        })
+      : false;
+    if (entry.hide || !inShop || !(entry.knb > 0 || entry.gold > 0)) {
+      return { ok: false, reason: "not_in_ktc" };
+    }
+    if (typeof es === "function" && !es(entry)) {
+      return { ok: false, reason: "restricted" };
+    }
+    const want = Math.max(1, Math.min(100, Math.floor(Number(reqQty) || 1)));
+    const affordable = entry.knb
+      ? Math.floor((o.knb || 0) / entry.knb)
+      : Math.floor((o.gold || 0) / entry.gold);
+    const actualQty = Math.min(want, affordable);
+    if (actualQty <= 0) {
+      return { ok: false, reason: "not_enough_currency" };
+    }
+    if (typeof ie === "function" && !ie(entry, actualQty)) {
+      return { ok: false, reason: "cannot_buy" };
+    }
+    window.__vlmKtcBuyBusy = true;
+    try {
+      const bought = entry.knb && typeof AB === "function"
+        ? await AB(entry.knb * actualQty, function () {
+            return u6(itemKey, actualQty, true);
+          }, "KTC " + itemKey)
+        : u6(itemKey, actualQty, true);
+      return { ok: Boolean(bought && bought > 0), bought: bought || 0 };
+    } catch (err) {
+      return { ok: false, reason: String(err && err.message ? err.message : err) };
+    } finally {
+      window.__vlmKtcBuyBusy = false;
+    }
+  }
+};
+""".trimIndent()
+
+        val tdCombatAnchor = "      !(l.stunT > 0) && !actorActionLocked(v) &&\n" +
+            "        !(hA() && !l.manTgt) &&\n" +
+            "        (l.atkT <= 0 && (l.atkT = oD()))));"
+        val tdCombatRepl = tdCombatAnchor + "\n  __vlmTowerKiteStep(A);"
+        val rDAnchor = "var rD = function () {"
+
+        if (patched.contains(tdCombatAnchor) && patched.contains(rDAnchor)) {
+            patched = patched.replace(rDAnchor, towerKiteHelper + "\n" + buffBridgeHelper + "\n" + rDAnchor)
+            patched = patched.replace(tdCombatAnchor, tdCombatRepl)
+        }
+
+        return patched
     }
 
     fun buildAutoLoginStepScript(

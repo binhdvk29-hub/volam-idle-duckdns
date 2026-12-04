@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -123,8 +124,11 @@ fun ControlSheet(
     onTogglePcMode: () -> Unit = {},
     isUltraLightTab: Boolean = false,
     onToggleUltraLightTab: () -> Unit = {},
+    tabZoomPercent: Int = 100,
+    onChangeTabZoom: (Int) -> Unit = {},
     isTestChannel: Boolean = false,
     updateStatusLabel: String = "🔄 Cập nhật",
+    updateBadgeSymbol: String? = null,
     onCheckUpdate: () -> Unit = {},
     gameLogs: List<String> = emptyList(),
     onClearGameLogs: () -> Unit = {},
@@ -800,6 +804,97 @@ fun ControlSheet(
                         }
                     )
 
+                    // Hàng 7c: 🔍 Zoom % nhanh cho tab đang chọn
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(36.dp)
+                            .testTag("sheet_zoom_row"),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "🔍 Zoom T${tabIndex + 1}",
+                            color = TextMuted,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            modifier = Modifier.weight(1f)
+                        )
+                        SheetButton(
+                            label = "−",
+                            fill = ChipIdleFill,
+                            contentColor = TextStrong,
+                            borderColor = ChipIdleBorder,
+                            fontSize = 14.sp,
+                            modifier = Modifier
+                                .width(36.dp)
+                                .height(36.dp)
+                                .testTag("sheet_zoom_minus"),
+                            onClick = {
+                                onInteract()
+                                onChangeTabZoom((tabZoomPercent - 5).coerceIn(30, 150))
+                            }
+                        )
+                        Box(
+                            modifier = Modifier
+                                .width(46.dp)
+                                .height(36.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(Color(0xD6121B17))
+                                .border(1.dp, if (tabZoomPercent != 100) Color(0xFF10B981) else ChipIdleBorder, RoundedCornerShape(6.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "$tabZoomPercent%",
+                                color = if (tabZoomPercent != 100) Color(0xFF6EE7B7) else TextStrong,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                modifier = Modifier.testTag("sheet_zoom_value")
+                            )
+                        }
+                        SheetButton(
+                            label = "+",
+                            fill = ChipIdleFill,
+                            contentColor = TextStrong,
+                            borderColor = ChipIdleBorder,
+                            fontSize = 14.sp,
+                            modifier = Modifier
+                                .width(36.dp)
+                                .height(36.dp)
+                                .testTag("sheet_zoom_plus"),
+                            onClick = {
+                                onInteract()
+                                onChangeTabZoom((tabZoomPercent + 5).coerceIn(30, 150))
+                            }
+                        )
+                        SegmentButton(
+                            label = "70%",
+                            selected = tabZoomPercent == 70,
+                            modifier = Modifier
+                                .width(40.dp)
+                                .height(36.dp)
+                                .testTag("sheet_zoom_70"),
+                            onClick = {
+                                onInteract()
+                                onChangeTabZoom(70)
+                            }
+                        )
+                        SegmentButton(
+                            label = "100%",
+                            selected = tabZoomPercent == 100,
+                            modifier = Modifier
+                                .width(44.dp)
+                                .height(36.dp)
+                                .testTag("sheet_zoom_100"),
+                            onClick = {
+                                onInteract()
+                                onChangeTabZoom(100)
+                            }
+                        )
+                    }
+
                     // Hàng 8: mở bảng điều khiển (drawer)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -867,20 +962,59 @@ fun ControlSheet(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                        SheetButton(
-                            label = updateStatusLabel,
-                            fill = Color(0xFF1E3A5F),
-                            contentColor = Color(0xFF7DD3FC),
-                            borderColor = Color(0xFF8C6928),
-                            fontSize = 10.sp,
+                        val hasAlertBadge = !updateBadgeSymbol.isNullOrBlank()
+                        val updateShape = RoundedCornerShape(6.dp)
+                        Box(
                             modifier = Modifier
                                 .height(36.dp)
+                                .clip(updateShape)
+                                .background(if (hasAlertBadge && updateBadgeSymbol == "!") Color(0xFF7F1D1D) else Color(0xFF1E3A5F))
+                                .border(
+                                    1.dp,
+                                    if (hasAlertBadge && updateBadgeSymbol == "!") Color(0xFFFBBF24) else Color(0xFF8C6928),
+                                    updateShape
+                                )
+                                .clickable(role = Role.Button) {
+                                    onInteract()
+                                    onCheckUpdate()
+                                }
+                                .padding(horizontal = 10.dp)
                                 .testTag("sheet_check_update_button"),
-                            onClick = {
-                                onInteract()
-                                onCheckUpdate()
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Text(
+                                    text = updateStatusLabel,
+                                    color = if (hasAlertBadge && updateBadgeSymbol == "!") Color(0xFFFDE68A) else Color(0xFF7DD3FC),
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (hasAlertBadge) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(16.dp)
+                                            .clip(CircleShape)
+                                            .background(if (updateBadgeSymbol == "⬇") Color(0xFF0284C7) else Color(0xFFDC2626))
+                                            .border(1.dp, Color(0xFFFDE68A), CircleShape)
+                                            .testTag("sheet_update_badge"),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = updateBadgeSymbol!!,
+                                            color = Color.White,
+                                            fontSize = 9.5.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
                             }
-                        )
+                        }
                     }
                 }
             }

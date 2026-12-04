@@ -44,6 +44,7 @@ fun GameWebViewContainer(
     selectedTabIndex: Int,
     layoutMode: ViewLayoutMode,
     isDownloading: Boolean,
+    updateBadgeSymbol: String? = null,
     onSelectTab: (Int) -> Unit,
     onOpenControlSheet: (Int) -> Unit = {},
     onOpenSidebar: () -> Unit = {},
@@ -255,6 +256,7 @@ fun GameWebViewContainer(
             characterStatsList = characterStatsList,
             selectedTabIndex = selectedTabIndex,
             isDownloading = isDownloading,
+            updateBadgeSymbol = updateBadgeSymbol,
             onSelectTab = onSelectTab,
             onOpenSidebar = onOpenSidebar,
             onOpenControlSheet = onOpenControlSheet
