@@ -36,10 +36,6 @@ object GameScriptInjector {
             min-height: 100%;
             overflow: visible !important;
         }
-        body.u2m #app {
-            width: 100% !important;
-            max-width: 100% !important;
-        }
         body.u2m #panel {
             overflow: auto !important;
         }
@@ -48,8 +44,8 @@ object GameScriptInjector {
             text-overflow: ellipsis !important;
         }
         body #modal .mbox {
-            max-width: calc(100% - 16px) !important;
-            max-height: calc(100% - 16px) !important;
+            max-width: calc(100vw - 16px) !important;
+            max-height: calc(100vh - 16px) !important;
             overflow: auto !important;
         }
         @media (max-width: 780px) {

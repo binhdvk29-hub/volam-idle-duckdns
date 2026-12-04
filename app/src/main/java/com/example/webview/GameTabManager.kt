@@ -1269,11 +1269,14 @@ class GameTabManager(
             else -> 100
         }
         val scale = effectiveZoom / 100.0
-        val zoomFactor = String.format(java.util.Locale.US, "%.2f", scale)
-        val invPctStr = String.format(java.util.Locale.US, "%.4f", 100.0 / scale)
+        val mobScale = 0.8 * scale
+        val scaleStr = String.format(java.util.Locale.US, "%.4f", scale)
+        val invStr = String.format(java.util.Locale.US, "%.4f", 100.0 / scale)
+        val mobScaleStr = String.format(java.util.Locale.US, "%.4f", mobScale)
+        val mobInvStr = String.format(java.util.Locale.US, "%.4f", 100.0 / mobScale)
         val applyFlag = if (effectiveZoom != 100) "true" else "false"
         return """
-            (function(applyZoom, factor, invPct) {
+            (function(applyZoom, s, inv, sMob, invMob) {
                 try {
                     var oldPc = document.getElementById('__vlm_pc_mode_css');
                     if (oldPc) oldPc.remove();
@@ -1286,20 +1289,29 @@ class GameTabManager(
                             (document.head || document.documentElement).appendChild(el);
                         }
                         el.textContent =
-                            'html { ' +
-                            '  zoom: ' + factor + ' !important; ' +
-                            '  width: ' + invPct + '% !important; ' +
-                            '  height: ' + invPct + '% !important; ' +
-                            '  min-width: ' + invPct + '% !important; ' +
-                            '  min-height: ' + invPct + '% !important; ' +
-                            '  overflow: hidden !important; ' +
-                            '  box-sizing: border-box !important; ' +
+                            'html, body { ' +
+                            '  width: 100% !important; height: 100% !important; ' +
+                            '  margin: 0 !important; padding: 0 !important; overflow: hidden !important; ' +
                             '} ' +
-                            'body { ' +
-                            '  width: 100% !important; ' +
-                            '  height: 100% !important; ' +
-                            '  margin: 0 !important; ' +
-                            '  overflow: hidden !important; ' +
+                            'html body:not(.mob) #app { ' +
+                            '  transform: scale(' + s + ') !important; ' +
+                            '  transform-origin: 0 0 !important; ' +
+                            '  width: ' + inv + 'vw !important; ' +
+                            '  height: ' + inv + 'vh !important; ' +
+                            '  height: ' + inv + 'dvh !important; ' +
+                            '  min-width: ' + inv + 'vw !important; ' +
+                            '  min-height: ' + inv + 'vh !important; ' +
+                            '  max-width: none !important; max-height: none !important; margin: 0 !important; ' +
+                            '} ' +
+                            'html body.mob #app { ' +
+                            '  transform: scale(' + sMob + ') !important; ' +
+                            '  transform-origin: 0 0 !important; ' +
+                            '  width: ' + invMob + 'vw !important; ' +
+                            '  height: ' + invMob + 'vh !important; ' +
+                            '  height: ' + invMob + 'dvh !important; ' +
+                            '  min-width: ' + invMob + 'vw !important; ' +
+                            '  min-height: ' + invMob + 'vh !important; ' +
+                            '  max-width: none !important; max-height: none !important; margin: 0 !important; ' +
                             '}';
                     } else if (el) {
                         el.remove();
@@ -1311,7 +1323,7 @@ class GameTabManager(
                         try { window.dispatchEvent(new Event('resize')); } catch (e) {}
                     }, 260);
                 } catch (e) {}
-            })($applyFlag, '$zoomFactor', '$invPctStr');
+            })($applyFlag, '$scaleStr', '$invStr', '$mobScaleStr', '$mobInvStr');
         """.trimIndent()
     }
 
