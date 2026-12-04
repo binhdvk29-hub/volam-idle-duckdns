@@ -504,15 +504,12 @@ fun MainScreen(
                     configs = autoConfigs,
                     characterName = tabCharName,
                     characterSects = tabSects,
-                    tabZoomPercent = tabZoomPercents.getOrElse(safeTab) { 100 },
                     onSelectTab = { newTab -> viewModel.switchAutoDialogTab(newTab) },
                     onToggleAuto = { tIdx, enabled, updated ->
                         viewModel.setAutoEnabled(tIdx, enabled, updated)
                     },
                     onSave = { tIdx, updated -> viewModel.saveAutoConfig(tIdx, updated) },
                     onSaveAll = { updated -> viewModel.saveAllAutoConfig(updated) },
-                    onZoomChange = { zoom -> viewModel.setTabZoomPercent(safeTab, zoom) },
-                    onApplyAllZoom = { zoom -> viewModel.setAllTabsZoomPercent(zoom) },
                     onResetCounters = { tIdx -> viewModel.resetAutoDailyCounters(tIdx) },
                     onDismiss = { viewModel.dismissAutoConfigDialog() }
                 )

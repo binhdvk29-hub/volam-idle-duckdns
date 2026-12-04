@@ -25,8 +25,8 @@ object GameScriptInjector {
 
     private const val BASE_LAYOUT_FIX_CSS = """
         body.u20 #panel {
-            max-width: calc(100vw - 12px) !important;
-            max-height: calc(100vh - 16px) !important;
+            max-width: calc(100% - 12px) !important;
+            max-height: calc(100% - 16px) !important;
             overflow: auto !important;
             box-sizing: border-box !important;
         }
@@ -37,8 +37,8 @@ object GameScriptInjector {
             overflow: visible !important;
         }
         body.u2m #app {
-            width: 100vw !important;
-            max-width: 100vw !important;
+            width: 100% !important;
+            max-width: 100% !important;
         }
         body.u2m #panel {
             overflow: auto !important;
@@ -48,8 +48,8 @@ object GameScriptInjector {
             text-overflow: ellipsis !important;
         }
         body #modal .mbox {
-            max-width: calc(100vw - 16px) !important;
-            max-height: calc(100vh - 16px) !important;
+            max-width: calc(100% - 16px) !important;
+            max-height: calc(100% - 16px) !important;
             overflow: auto !important;
         }
         @media (max-width: 780px) {
@@ -62,7 +62,7 @@ object GameScriptInjector {
         @media (max-height: 620px) {
             body.u20 #panel {
                 top: 8px !important;
-                max-height: calc(100vh - 16px) !important;
+                max-height: calc(100% - 16px) !important;
             }
         }
         @media (max-width: 540px) {
@@ -79,6 +79,18 @@ object GameScriptInjector {
         return """
         try {
             const headOrDoc = document.head || document.documentElement;
+            if (headOrDoc) {
+                let vp = document.querySelector('meta[name="viewport"]');
+                if (!vp) {
+                    vp = document.createElement('meta');
+                    vp.name = 'viewport';
+                    headOrDoc.appendChild(vp);
+                }
+                const targetVp = 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no';
+                if (vp.getAttribute('content') !== targetVp) {
+                    vp.setAttribute('content', targetVp);
+                }
+            }
             if (!document.getElementById('__vl_mobile_opt_style') && headOrDoc) {
                 const st = document.createElement('style');
                 st.id = '__vl_mobile_opt_style';

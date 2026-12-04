@@ -475,7 +475,7 @@ class GameTabManager(
             domStorageEnabled = true
             databaseEnabled = true
             useWideViewPort = true
-            loadWithOverviewMode = true
+            loadWithOverviewMode = false
             setSupportZoom(false)
             builtInZoomControls = false
             displayZoomControls = false
@@ -1268,10 +1268,12 @@ class GameTabManager(
             pcModeFallback -> 70
             else -> 100
         }
-        val zoomFactor = String.format(java.util.Locale.US, "%.2f", effectiveZoom / 100.0)
+        val scale = effectiveZoom / 100.0
+        val zoomFactor = String.format(java.util.Locale.US, "%.2f", scale)
+        val invPctStr = String.format(java.util.Locale.US, "%.4f", 100.0 / scale)
         val applyFlag = if (effectiveZoom != 100) "true" else "false"
         return """
-            (function(applyZoom, factor) {
+            (function(applyZoom, factor, invPct) {
                 try {
                     var oldPc = document.getElementById('__vlm_pc_mode_css');
                     if (oldPc) oldPc.remove();
@@ -1283,15 +1285,33 @@ class GameTabManager(
                             el.id = id;
                             (document.head || document.documentElement).appendChild(el);
                         }
-                        el.textContent = 'html { zoom: ' + factor + ' !important; }';
+                        el.textContent =
+                            'html { ' +
+                            '  zoom: ' + factor + ' !important; ' +
+                            '  width: ' + invPct + '% !important; ' +
+                            '  height: ' + invPct + '% !important; ' +
+                            '  min-width: ' + invPct + '% !important; ' +
+                            '  min-height: ' + invPct + '% !important; ' +
+                            '  overflow: hidden !important; ' +
+                            '  box-sizing: border-box !important; ' +
+                            '} ' +
+                            'body { ' +
+                            '  width: 100% !important; ' +
+                            '  height: 100% !important; ' +
+                            '  margin: 0 !important; ' +
+                            '  overflow: hidden !important; ' +
+                            '}';
                     } else if (el) {
                         el.remove();
                     }
                     setTimeout(function() {
                         try { window.dispatchEvent(new Event('resize')); } catch (e) {}
                     }, 80);
+                    setTimeout(function() {
+                        try { window.dispatchEvent(new Event('resize')); } catch (e) {}
+                    }, 260);
                 } catch (e) {}
-            })($applyFlag, '$zoomFactor');
+            })($applyFlag, '$zoomFactor', '$invPctStr');
         """.trimIndent()
     }
 

@@ -34,8 +34,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -43,11 +41,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import kotlin.math.roundToInt
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -74,13 +70,10 @@ fun AutoConfigDialog(
     configs: List<AutoConfig>,
     characterName: String = "",
     characterSects: List<String> = emptyList(),
-    tabZoomPercent: Int = 100,
     onSelectTab: (Int) -> Unit,
     onToggleAuto: (Int, Boolean, AutoConfig) -> Unit = { _, _, _ -> },
     onSave: (Int, AutoConfig) -> Unit,
     onSaveAll: (AutoConfig) -> Unit = {},
-    onZoomChange: (Int) -> Unit = {},
-    onApplyAllZoom: (Int) -> Unit = {},
     onResetCounters: (Int) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -96,7 +89,6 @@ fun AutoConfigDialog(
     var tt2BuyQtyText by remember(tabIndex) { mutableStateOf(currentConfig.tt2BuyQty.toString()) }
     var ttlBuyQtyText by remember(tabIndex) { mutableStateOf(currentConfig.ttlBuyQty.toString()) }
     var qhtBuyQtyText by remember(tabIndex) { mutableStateOf(currentConfig.qhtBuyQty.toString()) }
-    var draftZoom by remember(tabIndex, tabZoomPercent) { mutableIntStateOf(tabZoomPercent.coerceIn(30, 150)) }
     var statusNotice by remember(tabIndex) { mutableStateOf<String?>(null) }
 
     LaunchedEffect(tabIndex, currentConfig.on) {
@@ -362,7 +354,7 @@ fun AutoConfigDialog(
 
                     // 3. Ưu tiên sau khi hết hoạt động: Luyện Công (+ Chọn map) HOẶC Leo Tháp (Xa em ra / Bình thường)
                     AutoCheckRow(
-                        label = "Ưu tiên sau khi hết hoạt động (Dã Tẩu, Phó Bản, Thiên Bảo Khố)",
+                        label = "Ưu tiên sau khi hết hoạt động (Dã Tẩu, Phó Bản)",
                         checked = draft.afterDailyEnabled,
                         testTag = "auto_check_afterDailyEnabled"
                     ) { enabled ->
@@ -436,10 +428,6 @@ fun AutoConfigDialog(
                         delayText = antiLagDelayText,
                         onToggle = { draft = draft.copy(antiLagCorner = it) },
                         onDelayChange = { antiLagDelayText = it }
-                    )
-                    TabZoomSection(
-                        zoomPercent = draftZoom,
-                        onZoomChange = { z -> draftZoom = z }
                     )
                     AutoCheckRow("Nhận quà Điểm danh + Mốc cấp", draft.qua) {
                         draft = draft.copy(qua = it)
@@ -557,7 +545,7 @@ AutoNumberRow(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "• Thứ tự khi tích đủ: Dã Tẩu, Sát Thủ → Phó Bản → Thiên Bảo Khố (auto in-game) → Luyện Công (chọn map) hoặc Leo Tháp (Xa em ra / Bình thường).\n• Chỉ Leo Tháp: bỏ qua chuỗi hoạt động & dừng tự uống bình buff; vẫn nhận việc ngày nền chưa xong.",
+                                text = "• Thứ tự khi tích đủ: Dã Tẩu, Sát Thủ → Phó Bản → Luyện Công (chọn map) hoặc Leo Tháp (Xa em ra / Bình thường).\n• Chỉ Leo Tháp: bỏ qua chuỗi hoạt động & dừng tự uống bình buff; vẫn nhận việc ngày nền chưa xong.",
                                 color = Color(0xFFCBD5E1),
                                 fontSize = 9.sp,
                                 modifier = Modifier.padding(top = 3.dp)
@@ -595,7 +583,6 @@ AutoNumberRow(
                     Button(
                         onClick = {
                             onSave(tabIndex, buildDraftConfig())
-                            onZoomChange(draftZoom)
                             statusNotice = if (draft.on) {
                                 "✅ Đã lưu cài đặt cho Tab ${tabIndex + 1}"
                             } else {
@@ -619,7 +606,6 @@ AutoNumberRow(
                     Button(
                         onClick = {
                             onSaveAll(buildDraftConfig())
-                            onApplyAllZoom(draftZoom)
                             statusNotice = "✅ Đã lưu cài đặt cho tất cả $tabCount tab (chỉ chạy tab đã bật công tắc)"
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669)),
@@ -697,7 +683,7 @@ private fun AfterDailyActionSelector(
         Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
             Text(
                 text = if (enabled) {
-                    "Xong Dã Tẩu, Phó Bản & Thiên Bảo Khố sẽ tự chuyển:"
+                    "Xong Dã Tẩu & Phó Bản sẽ tự chuyển:"
                 } else {
                     "Tích dòng trên để chọn Luyện Công hoặc Leo Tháp sau khi hết hoạt động:"
                 },
@@ -1365,90 +1351,6 @@ private fun AntiLagCornerSection(
                         color = Color(0xFF64748B),
                         fontSize = 9.sp
                     )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun TabZoomSection(
-    zoomPercent: Int,
-    onZoomChange: (Int) -> Unit
-) {
-    val presets = listOf(55, 65, 75, 85, 100)
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp)
-            .testTag("auto_zoom_section"),
-        shape = RoundedCornerShape(6.dp),
-        color = Color(0xBA18231E),
-        border = BorderStroke(1.dp, Color(0xFF7D6335))
-    ) {
-        Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Thu phóng giao diện Tab (Zoom %)",
-                    color = Color(0xFFF2D18C),
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Text(
-                    text = "$zoomPercent%",
-                    color = Color(0xFF6EE7B7),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.testTag("auto_zoom_value")
-                )
-            }
-            Slider(
-                value = zoomPercent.toFloat(),
-                onValueChange = { v ->
-                    val stepped = ((v / 5f).roundToInt() * 5).coerceIn(30, 150)
-                    onZoomChange(stepped)
-                },
-                valueRange = 30f..150f,
-                steps = 23,
-                colors = SliderDefaults.colors(
-                    thumbColor = Color(0xFFD4AF5E),
-                    activeTrackColor = Color(0xFF10B981),
-                    inactiveTrackColor = Color(0xFF334155)
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("auto_zoom_slider")
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                presets.forEach { preset ->
-                    val isSel = zoomPercent == preset
-                    val shape = RoundedCornerShape(5.dp)
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(30.dp)
-                            .clip(shape)
-                            .background(if (isSel) Color(0xFF065F46) else Color(0xD6121B17))
-                            .border(1.dp, if (isSel) Color(0xFF10B981) else Color(0xFF5A4929), shape)
-                            .clickable { onZoomChange(preset) }
-                            .testTag("auto_zoom_preset_$preset"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "$preset%",
-                            color = if (isSel) Color.White else Color(0xFFCBD5E1),
-                            fontSize = 9.5.sp,
-                            fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
-                            maxLines = 1
-                        )
-                    }
                 }
             }
         }

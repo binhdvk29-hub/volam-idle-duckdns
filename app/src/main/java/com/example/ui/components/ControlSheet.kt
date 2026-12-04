@@ -869,30 +869,6 @@ fun ControlSheet(
                                 onChangeTabZoom((tabZoomPercent + 5).coerceIn(30, 150))
                             }
                         )
-                        SegmentButton(
-                            label = "70%",
-                            selected = tabZoomPercent == 70,
-                            modifier = Modifier
-                                .width(40.dp)
-                                .height(36.dp)
-                                .testTag("sheet_zoom_70"),
-                            onClick = {
-                                onInteract()
-                                onChangeTabZoom(70)
-                            }
-                        )
-                        SegmentButton(
-                            label = "100%",
-                            selected = tabZoomPercent == 100,
-                            modifier = Modifier
-                                .width(44.dp)
-                                .height(36.dp)
-                                .testTag("sheet_zoom_100"),
-                            onClick = {
-                                onInteract()
-                                onChangeTabZoom(100)
-                            }
-                        )
                     }
 
                     // Hàng 8: mở bảng điều khiển (drawer)
