@@ -568,6 +568,7 @@ class GameTabManager(
                 view?.evaluateJavascript("window.__isAppInBackground = $hiddenOrBg;", null)
                 view?.evaluateJavascript("window.__isSleepMode = $isSleepModeActive;", null)
                 view?.evaluateJavascript(buildPatchFlagsScriptForTab(tabIndex), null)
+                view?.evaluateJavascript(GameScriptInjector.buildAutoCombatGuardScript(), null)
                 view?.evaluateJavascript(GameScriptInjector.buildAdjustViewportScript(), null)
                 view?.evaluateJavascript(
                     GameScriptInjector.buildRenderOptimizationScript(isHideMapSynced),

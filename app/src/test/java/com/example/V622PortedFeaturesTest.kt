@@ -181,5 +181,13 @@ class V622PortedFeaturesTest {
         assertTrue(script.contains("u20zone"))
         assertTrue(script.contains("inBossHkWindow"))
         assertFalse(script.contains("__MAPS__"))
+        assertTrue(script.contains("ctrlBtn"))
+        assertTrue(script.contains("tu dieu khien"))
+
+        val guard = GameScriptInjector.buildAutoCombatGuardScript()
+        assertTrue(guard.contains("__vlmAutoCombatGuardInstalled"))
+        assertTrue(guard.contains("#t-quest input[type=\"checkbox\"]"))
+        assertTrue(guard.contains("ctrlBtn"))
+        assertTrue(guard.contains("scheduleAutoRestoreIfDropped"))
     }
 }

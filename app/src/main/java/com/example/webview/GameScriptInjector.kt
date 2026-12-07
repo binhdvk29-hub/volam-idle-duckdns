@@ -159,6 +159,141 @@ object GameScriptInjector {
         }
     """
 
+    fun buildAutoCombatGuardScript(): String {
+        return """
+        (function() {
+            try {
+                if (window.__vlmAutoCombatGuardInstalled) return;
+                window.__vlmAutoCombatGuardInstalled = true;
+
+                var isInGameNow = function() {
+                    var app = document.getElementById('app');
+                    var hero = document.getElementById('heroName');
+                    var gate = document.getElementById('accountGate');
+                    var csel = document.getElementById('csel');
+                    var loading = document.getElementById('appLoading');
+                    if (!app || !hero || !(hero.textContent || '').trim()) return false;
+                    if (loading && !loading.hidden && loading.style.display !== 'none') return false;
+                    if (gate && gate.style.display !== 'none') return false;
+                    if (csel && csel.style.display !== 'none') return false;
+                    return true;
+                };
+
+                var isCtrlOn = function(btn) {
+                    if (!btn) return false;
+                    if (btn.classList && btn.classList.contains('on')) return true;
+                    if (btn.getAttribute && btn.getAttribute('aria-pressed') === 'true') return true;
+                    return false;
+                };
+
+                var wasAutoActiveBeforeTouch = false;
+                var restoreTimer = 0;
+
+                var scheduleAutoRestoreIfDropped = function() {
+                    if (restoreTimer) clearTimeout(restoreTimer);
+                    restoreTimer = setTimeout(function() {
+                        restoreTimer = 0;
+                        try {
+                            if (!wasAutoActiveBeforeTouch) return;
+                            if (window.__vlmUserManualOff || window.__vlmAntiLagRunning) return;
+                            if (!isInGameNow()) return;
+                            var btn = document.getElementById('ctrlBtn');
+                            if (btn && !btn.disabled && !isCtrlOn(btn)) {
+                                btn.click();
+                            }
+                        } catch (eR) {}
+                    }, 360);
+                };
+
+                var onPreTouch = function(e) {
+                    if (!e || e.isTrusted === false) return;
+                    try {
+                        var t = e.target;
+                        if (t && t.closest) {
+                            var lbl = t.closest('#t-quest label');
+                            var cb = t.closest('#t-quest input[type="checkbox"]') || (lbl ? lbl.querySelector('input[type="checkbox"]') : null);
+                            if (cb) {
+                                cb.__vlmWasChecked = !!cb.checked;
+                            }
+                        }
+                        var btn = document.getElementById('ctrlBtn');
+                        if (btn && isInGameNow()) {
+                            var hittingCtrl = t && (t === btn || (btn.contains && btn.contains(t)));
+                            if (!hittingCtrl && isCtrlOn(btn) && !window.__vlmUserManualOff) {
+                                wasAutoActiveBeforeTouch = true;
+                            } else if (!hittingCtrl && !isCtrlOn(btn)) {
+                                wasAutoActiveBeforeTouch = false;
+                            }
+                        }
+                    } catch (ePre) {}
+                };
+
+                document.addEventListener('pointerdown', onPreTouch, true);
+                document.addEventListener('touchstart', onPreTouch, { capture: true, passive: true });
+
+                var onPostTouch = function(e) {
+                    if (!e || e.isTrusted === false) return;
+                    if (wasAutoActiveBeforeTouch) {
+                        scheduleAutoRestoreIfDropped();
+                    }
+                };
+                document.addEventListener('pointerup', onPostTouch, true);
+                document.addEventListener('touchend', onPostTouch, { capture: true, passive: true });
+
+                document.addEventListener('click', function(e) {
+                    if (!e || e.isTrusted === false) return;
+                    try {
+                        var t = e.target;
+                        var now = Date.now();
+
+                        // 1. Bao ve cac o tich tu dong trong #t-quest (chong cham nham lam mat tich)
+                        var lbl = (t && t.closest) ? t.closest('#t-quest label') : null;
+                        var cb = ((t && t.closest) ? t.closest('#t-quest input[type="checkbox"]') : null) ||
+                            (lbl ? lbl.querySelector('input[type="checkbox"]') : null);
+                        if (cb) {
+                            var wasChecked = (typeof cb.__vlmWasChecked === 'boolean') ? cb.__vlmWasChecked : !cb.checked;
+                            delete cb.__vlmWasChecked;
+                            if (wasChecked) {
+                                var lastCbTap = cb.__vlmLastTapAt || 0;
+                                if (now - lastCbTap > 550) {
+                                    cb.__vlmLastTapAt = now;
+                                    e.preventDefault();
+                                    e.stopPropagation();
+                                    e.stopImmediatePropagation();
+                                    return;
+                                }
+                                cb.__vlmLastTapAt = 0;
+                            }
+                        }
+
+                        // 2. Bao ve nut Auto ingame (#ctrlBtn) khoi cham nham 1 lan lam dung auto
+                        var ctrlBtn = document.getElementById('ctrlBtn');
+                        if (ctrlBtn && t && (t === ctrlBtn || (ctrlBtn.contains && ctrlBtn.contains(t)))) {
+                            if (isCtrlOn(ctrlBtn)) {
+                                var lastTap = window.__vlmCtrlGuardTapAt || 0;
+                                if (now - lastTap > 550) {
+                                    window.__vlmCtrlGuardTapAt = now;
+                                    e.preventDefault();
+                                    e.stopPropagation();
+                                    e.stopImmediatePropagation();
+                                    return;
+                                }
+                                window.__vlmCtrlGuardTapAt = 0;
+                                window.__vlmUserManualOff = true;
+                                wasAutoActiveBeforeTouch = false;
+                            } else {
+                                window.__vlmCtrlGuardTapAt = 0;
+                                window.__vlmUserManualOff = false;
+                                wasAutoActiveBeforeTouch = true;
+                            }
+                        }
+                    } catch (eClk) {}
+                }, true);
+            } catch (eGuard) {}
+        })();
+        """.trimIndent()
+    }
+
     fun buildAdjustViewportScript(): String {
         val layoutFixCssEscaped = BASE_LAYOUT_FIX_CSS.trimIndent()
         return """
@@ -1110,9 +1245,11 @@ var __vlmRestoreScrolls = function (saved) {
     }
 
     fun buildPeriodicWatchdogAndScanScript(tabIndex: Int): String {
+        val guardJs = buildAutoCombatGuardScript()
         return """
         (function() {
             try {
+                try { $guardJs } catch(eG) {}
                 const tabIdx = $tabIndex;
                 if (document.getElementById('accountGate') || document.getElementById('csel')) {
                     if (window.AndroidBridge && window.AndroidBridge.onGameKickedDetected) {

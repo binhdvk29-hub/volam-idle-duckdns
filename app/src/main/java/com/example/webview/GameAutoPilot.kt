@@ -625,7 +625,7 @@ class GameAutoPilot(
         private const val TICK_MS = 25_000L
         private const val FULL_EVERY = 5L
         private const val SWEEP_7M_MS = 7L * 60L * 1000L
-        const val SCRIPT_VER = "vlmauto-95"
+        const val SCRIPT_VER = "vlmauto-96"
         const val KNB_NGAY_MAX = 1000
     }
 
@@ -1555,6 +1555,7 @@ class GameAutoPilot(
       A.cfg.tt2BuyQty = Math.min(100, Math.max(1, parseInt(A.cfg.tt2BuyQty, 10) || 1));
       A.cfg.qhtBuyQty = Math.min(100, Math.max(1, parseInt(A.cfg.qhtBuyQty, 10) || 1));
       window.__VLM_TARGET_PRIO__ = A.cfg.targetPriority;
+      if (A.cfg.on) window.__vlmUserManualOff = false;
       var hasTowerOrbit = !!(A.cfg.thapNeDon || (A.cfg.afterDailyEnabled && A.cfg.thap && !A.cfg.afterDailyFarm));
       var effKite = 'off';
       if (A.cfg.on && hasTowerOrbit && A.cfg.thapAfterMode === 'ORBIT') {
@@ -8896,7 +8897,7 @@ class GameAutoPilot(
   function findGameAutoButton() {
     try {
       var md = document.getElementById('modal');
-      var directIds = ['autoBtn', 'bAuto', 'btnAuto', 'u20auto', 'autoAtk', 'atkAuto', 'tAuto', 'autoPlay', 'btnTuDanh', 'tuDanhBtn', 'u20Auto'];
+      var directIds = ['ctrlBtn', 'autoBtn', 'bAuto', 'btnAuto', 'u20auto', 'autoAtk', 'atkAuto', 'tAuto', 'autoPlay', 'btnTuDanh', 'tuDanhBtn', 'u20Auto'];
       for (var i = 0; i < directIds.length; i++) {
         var el = document.getElementById(directIds[i]);
         if (el && isVis(el) && !el.disabled && (!md || !md.contains(el))) return el;
@@ -8983,9 +8984,23 @@ class GameAutoPilot(
         if (dv === '0' || dv === 'false' || dv === 'off') return 'off';
       }
 
+      if (btn.id === 'ctrlBtn') {
+        if (btn.classList && btn.classList.contains('on')) return 'on';
+        if (ap === 'true') return 'on';
+        var ctrlTxt = noAccent((btn.textContent || '') + ' ' + (btn.getAttribute('title') || ''));
+        if (ctrlTxt.indexOf('tu dieu khien') >= 0 || ctrlTxt.indexOf('thu cong') >= 0 || ctrlTxt.indexOf('manual') >= 0) return 'off';
+        if (btn.classList && !btn.classList.contains('on')) return 'off';
+      }
+
+      var save = readV622SaveLite();
+      if (save && typeof save.ctrl === 'string') {
+        if (save.ctrl === 'auto') return 'on';
+        if (save.ctrl === 'man' || save.ctrl === 'manual') return 'off';
+      }
+
       var t = noAccent(btn.textContent || '');
       if (/(?:^|\b)(auto\s*:?\s*(bat|on)|dang\s*auto|tu\s*danh\s*:?\s*(bat|on)|tat\s*auto)(?:\b|$)/.test(t)) return 'on';
-      if (/(?:^|\b)(auto\s*:?\s*(tat|off)|tu\s*danh\s*:?\s*(tat|off)|bat\s*auto)(?:\b|$)/.test(t)) return 'off';
+      if (/(?:^|\b)(auto\s*:?\s*(tat|off)|tu\s*danh\s*:?\s*(tat|off)|bat\s*auto|tu\s*dieu\s*khien|thu\s*cong|manual)(?:\b|$)/.test(t)) return 'off';
 
       var cl = btn.classList;
       if (cl) {
@@ -9014,7 +9029,8 @@ class GameAutoPilot(
 
   function ensureGameAutoOn(afterMovePulse) {
     try {
-      if (isUserControlling(2500)) return false;
+      if (window.__vlmAntiLagRunning) return false;
+      if (window.__vlmUserManualOff && !A.cfg.on) return false;
       var now = Date.now();
       if (!afterMovePulse && now - O.lastAutoRestoreAt < 250) return false;
       if (afterMovePulse && now - O.lastAutoRestoreAt < 90) return false;
@@ -10179,6 +10195,9 @@ class GameAutoPilot(
     checkChristmasEvent().catch(function () {});
     checkRewardsAuto().catch(function () {});
     if (!A.cfg.on) return;
+    if (isV622InGame() && !window.__vlmAntiLagRunning) {
+      ensureGameAutoOn(false);
+    }
     if (A.cfg.antiLagCorner) {
       checkAntiLagCorner().catch(function () {});
     }
