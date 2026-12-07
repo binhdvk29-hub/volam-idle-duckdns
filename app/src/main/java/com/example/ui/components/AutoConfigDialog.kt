@@ -434,30 +434,6 @@ fun AutoConfigDialog(
                     }
 
                     Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "Tự động đổi nguyên liệu thừa ở Sự kiện / Tri Ân (dừng khi hết lượt):",
-                        color = Color(0xFFF2D18C),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(vertical = 4.dp)
-                    )
-
-                    val exchangeItems = listOf(
-                        "Đại Hồng Bao",
-                        "Hồng Bao",
-                        "Tiên Thảo Lộ Đặc Biệt",
-                        "Tiên Thảo Lộ",
-                        "Quế Hoa Tửu"
-                    )
-
-                    exchangeItems.forEach { item ->
-                        val isChecked = draft.doiNguyenLieu.contains(item)
-                        AutoCheckRow("  ▫ Đổi $item", isChecked) { checked ->
-                            val current = draft.doiNguyenLieu.toMutableSet()
-                            if (checked) current.add(item) else current.remove(item)
-                            draft = draft.copy(doiNguyenLieu = current)
-                        }
-                    }
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = "Tự động dùng & mua KTC thuốc tăng ích (Hành trang → KTC):",
@@ -605,7 +581,7 @@ AutoNumberRow(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "• Thứ tự khi tích đủ: Dã Tẩu, Sát Thủ → Phó Bản → Luyện Công (chọn map) hoặc Leo Tháp (Xa em ra / Bình thường).\n• Chỉ Leo Tháp: bỏ qua chuỗi hoạt động & dừng tự uống bình buff; vẫn nhận việc ngày nền chưa xong.",
+                                text = "• Thứ tự khi tích đủ: Dã Tẩu, Sát Thủ → Phó Bản → Luyện Công (chọn map / Tự đổi theo cấp) hoặc Leo Tháp (Xa em ra / Bình thường).\n• Chỉ Leo Tháp: bỏ qua chuỗi hoạt động & dừng tự uống bình buff; vẫn nhận việc ngày nền chưa xong.",
                                 color = Color(0xFFCBD5E1),
                                 fontSize = 9.sp,
                                 modifier = Modifier.padding(top = 3.dp)
@@ -786,6 +762,8 @@ private fun AfterDailyActionSelector(
 
                 Box(modifier = Modifier.weight(1f)) {
                     val boxShape = RoundedCornerShape(6.dp)
+                    val isAutoByLevel = AutoConfig.isAutoLevelFarmMap(farmMap)
+                    val displayMapLabel = if (isAutoByLevel) "🔄 Tự đổi theo cấp" else normalize130MapName(farmMap)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -794,7 +772,7 @@ private fun AfterDailyActionSelector(
                             .background(Color(0xD6121B17))
                             .border(
                                 1.dp,
-                                if (afterDailyFarm && farmMap.isNotBlank()) Color(0xFF10B981) else Color(0xFF5A4929),
+                                if (afterDailyFarm && (farmMap.isNotBlank() || isAutoByLevel)) Color(0xFF10B981) else Color(0xFF5A4929),
                                 boxShape
                             )
                             .clickable { mapExpanded = true }
@@ -804,10 +782,11 @@ private fun AfterDailyActionSelector(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = normalize130MapName(farmMap),
-                            color = if (farmMap.isNotBlank()) Color.White else Color(0xFF94A3B8),
+                            text = displayMapLabel,
+                            color = if (farmMap.isNotBlank() || isAutoByLevel) Color.White else Color(0xFF94A3B8),
                             fontSize = 10.sp,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
                         )
                         Icon(
@@ -825,9 +804,24 @@ private fun AfterDailyActionSelector(
                             .background(Color(0xBA18231E))
                             .heightIn(max = 320.dp)
                     ) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = "${if (isAutoByLevel) "✓ " else ""}🔄 Tự đổi theo cấp (map chính theo cấp)",
+                                    color = if (isAutoByLevel) Color(0xFF6EE7B7) else Color(0xFFFDE68A),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            },
+                            onClick = {
+                                mapExpanded = false
+                                onSelectMap(AutoConfig.FARM_MAP_AUTO_BY_LEVEL)
+                            }
+                        )
+                        HorizontalDivider(color = Color(0xFF5A4929))
                         AutoConfig.ALL_TRAINING_MAPS.forEach { mapOpt ->
                             val mName = mapOpt.name
-                            val isChecked = normalize130MapName(farmMap) == mName
+                            val isChecked = !isAutoByLevel && normalize130MapName(farmMap) == mName
                             val tag = if (mapOpt.altIndex > 0) " • Phụ" else ""
                             DropdownMenuItem(
                                 text = {

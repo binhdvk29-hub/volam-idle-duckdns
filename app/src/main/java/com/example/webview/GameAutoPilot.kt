@@ -106,7 +106,6 @@ data class AutoConfig(
     val tbkTinVat: Boolean = false,
     val bangLbdt: Boolean = false,
     val bangPd: Boolean = false,
-    val doiNguyenLieu: Set<String> = emptySet(),
     val tbk: Boolean = false,
     val wb: Boolean = true,
     val targetPriority: String = TARGET_PRIO_NEAR,
@@ -169,11 +168,12 @@ data class AutoConfig(
         o.put("autoRewards", autoRewards)
         o.put("doAssassinBoat", doAssassinBoat)
 
-        val arr = org.json.JSONArray()
-        doiNguyenLieu.forEach { arr.put(it) }
-        o.put("doiNguyenLieu", arr)
-
         return o
+    }
+
+    fun hasTowerOrbitTaskEnabled(): Boolean {
+        val afterTower = afterDailyEnabled && thap && !afterDailyFarm
+        return thapNeDon || afterTower
     }
 
     fun resolvedOrbitCombatStyle(): String? {
@@ -185,7 +185,7 @@ data class AutoConfig(
     }
 
     fun resolvedTowerKiteMode(): String {
-        if (normalizeThapAfterMode(thapAfterMode) != THAP_MODE_ORBIT) return "off"
+        if (!hasTowerOrbitTaskEnabled() || normalizeThapAfterMode(thapAfterMode) != THAP_MODE_ORBIT) return "off"
         return when (normalizeOrbitStyle(thapNeDonStyle)) {
             ORBIT_MELEE -> "melee"
             ORBIT_RANGED -> "ranged"
@@ -223,6 +223,7 @@ data class AutoConfig(
         const val TARGET_PRIO_NEAR = "near"
         const val TARGET_PRIO_QUEST = "quest"
         const val TARGET_PRIO_BOSS = "boss"
+        const val FARM_MAP_AUTO_BY_LEVEL = "__AUTO_LEVEL__"
 
         fun normalizeTargetPriority(raw: String?): String {
             return when (raw?.trim()?.lowercase()) {
@@ -285,7 +286,21 @@ data class AutoConfig(
             TrainingMapOption("Bến đò Thanh Loan", "Cấp 140–160", "Bến đò Thanh Loan", 20, 0)
         )
 
+        fun isAutoLevelFarmMap(raw: String?): Boolean {
+            val trimmed = raw?.trim().orEmpty()
+            if (trimmed.equals(FARM_MAP_AUTO_BY_LEVEL, ignoreCase = true)) return true
+            val key = normalizeTextKey(trimmed)
+            return key == "tu doi theo cap" || key == "__auto_level__"
+        }
+
+        fun resolveTrainingMapForLevel(level: Int): TrainingMapOption {
+            val zIdx = (level.coerceAtLeast(1) / 10).coerceIn(0, 19)
+            return ALL_TRAINING_MAPS.firstOrNull { it.zoneIndex == zIdx && it.altIndex == 0 }
+                ?: ALL_TRAINING_MAPS.first()
+        }
+
         fun findTrainingMap(raw: String?): TrainingMapOption? {
+            if (isAutoLevelFarmMap(raw)) return null
             val clean = normalizeTextKey(raw)
             if (clean.isEmpty()) return null
             return ALL_TRAINING_MAPS.firstOrNull { normalizeTextKey(it.name) == clean }
@@ -296,10 +311,18 @@ data class AutoConfig(
         }
 
         fun normalizeAllowed130Map(raw: String?): String {
+            if (isAutoLevelFarmMap(raw)) return FARM_MAP_AUTO_BY_LEVEL
             val matched = findTrainingMap(raw)
             if (matched != null) return matched.name
             val trimmed = raw?.trim().orEmpty()
             return if (trimmed.isNotEmpty()) trimmed else ALL_TRAINING_MAPS.first().name
+        }
+
+        fun buildTrainingMapsJsLiteral(): String {
+            return ALL_TRAINING_MAPS.joinToString(prefix = "[", postfix = "]") { opt ->
+                val escapedName = opt.name.replace("'", "\\'")
+                "{n:'$escapedName',k:'${normalizeTextKey(opt.name)}',z:${opt.zoneIndex},a:${opt.altIndex}}"
+            }
         }
 
         fun vlmSwipeAndTapMapScript(targetMap: String): String {
@@ -518,13 +541,6 @@ data class AutoConfig(
             } catch (_: Exception) {
                 return DEF
             }
-            val arr = o.optJSONArray("doiNguyenLieu")
-            val nguyenLieuSet = mutableSetOf<String>()
-            if (arr != null) {
-                for (i in 0 until arr.length()) {
-                    arr.optString(i)?.let { if (it.isNotBlank()) nguyenLieuSet.add(it) }
-                }
-            }
 
             val hasTbkKey = o.has("tbk")
             val parsedTbk = if (hasTbkKey) {
@@ -576,7 +592,6 @@ data class AutoConfig(
                 tbkTinVat = o.optBoolean("tbkTinVat", DEF.tbkTinVat),
                 bangLbdt = o.optBoolean("bangLbdt", DEF.bangLbdt),
                 bangPd = o.optBoolean("bangPd", DEF.bangPd),
-                doiNguyenLieu = nguyenLieuSet,
                 tbk = false,
                 wb = o.optBoolean("wb", DEF.wb),
                 targetPriority = normalizeTargetPriority(o.optString("targetPriority", DEF.targetPriority)),
@@ -610,10 +625,8 @@ class GameAutoPilot(
         private const val TICK_MS = 25_000L
         private const val FULL_EVERY = 5L
         private const val SWEEP_7M_MS = 7L * 60L * 1000L
-        const val SCRIPT_VER = "vlmauto-94"
+        const val SCRIPT_VER = "vlmauto-95"
         const val KNB_NGAY_MAX = 1000
-        const val EV_DHB_MAX = 1
-        const val EV_HB_MAX = 3
     }
 
     private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
@@ -1095,6 +1108,7 @@ class GameAutoPilot(
             .replace("__TOUCH__", touchMs.toString())
             .replace("__IMMEDIATE__", if (immediate) "true" else "false")
             .replace("__VER__", SCRIPT_VER)
+            .replace("__MAPS__", AutoConfig.buildTrainingMapsJsLiteral())
     }
 
     private val BOOTSTRAP_JS: String = """
@@ -1465,8 +1479,7 @@ class GameAutoPilot(
     var prevTgd = !!A.cfg.theGiaoDich;
     try {
       var c = (typeof j === 'string') ? JSON.parse(j) : (j || {});
-      var __prevFarmKey = (A.cfg && A.cfg.farmMap) ? normalizeMapCompareKey(A.cfg.farmMap) : '';
-      var __prevEvJson = JSON.stringify((A.cfg && A.cfg.doiNguyenLieu) || []);
+      var __prevFarmKey = (A.cfg && A.cfg.farmMap) ? (isAutoLevelMapKey(A.cfg.farmMap) ? '__AUTO_LEVEL__' : normalizeMapCompareKey(A.cfg.farmMap)) : '';
       var __prevTowerCfgSig = String((A.cfg && A.cfg.thapMainSkill) || '') + '|' + String((A.cfg && A.cfg.thapNeDonStyle) || '') + '|' + String((A.cfg && A.cfg.thapAfterMode) || '');
       A.cfg = Object.assign({}, DEF, c || {});
       A.cfg.afterDailyEnabled = !!A.cfg.afterDailyEnabled;
@@ -1486,12 +1499,18 @@ class GameAutoPilot(
         A._autoTowerProfile = null;
         A._lastOrbitStyleLogSig = '';
       }
-      var __rawFarmNA = noAccent(A.cfg.farmMap || '').replace(/\s+/g, ' ').trim();
-      if (__rawFarmNA.indexOf('vi son') >= 0 || __rawFarmNA.indexOf('son dao') >= 0) A.cfg.farmMap = 'Vi sơn đảo';
-      else if (__rawFarmNA.indexOf('mac bac') >= 0 || __rawFarmNA.indexOf('thao nguyen') >= 0) A.cfg.farmMap = 'Mạc Bắc Thảo Nguyên';
-      else A.cfg.farmMap = String(A.cfg.farmMap || '').trim();
-      if (normalizeMapCompareKey(A.cfg.farmMap) !== __prevFarmKey) {
+      if (isAutoLevelMapKey(A.cfg.farmMap)) {
+        A.cfg.farmMap = FARM_MAP_AUTO_TOKEN;
+      } else {
+        var __rawFarmNA = noAccent(A.cfg.farmMap || '').replace(/\s+/g, ' ').trim();
+        if (__rawFarmNA.indexOf('vi son') >= 0 || __rawFarmNA.indexOf('son dao') >= 0) A.cfg.farmMap = 'Vi sơn đảo';
+        else if (__rawFarmNA.indexOf('mac bac') >= 0 || __rawFarmNA.indexOf('thao nguyen') >= 0) A.cfg.farmMap = 'Mạc Bắc Thảo Nguyên';
+        else A.cfg.farmMap = String(A.cfg.farmMap || '').trim();
+      }
+      var __curFarmKey = A.cfg.farmMap ? (isAutoLevelMapKey(A.cfg.farmMap) ? '__AUTO_LEVEL__' : normalizeMapCompareKey(A.cfg.farmMap)) : '';
+      if (__curFarmKey !== __prevFarmKey) {
         A.lastMapSelected = '';
+        A._autoLevelFallback = null;
         delete A.cool.select_map;
         delete A.cool.select_map_force;
         A.forceMapSwitchUntil = Date.now() + 25000;
@@ -1500,7 +1519,6 @@ class GameAutoPilot(
       A.cfg.tbkTinVat = !!A.cfg.tbkTinVat;
       A.cfg.bangLbdt = !!A.cfg.bangLbdt;
       A.cfg.bangPd = !!A.cfg.bangPd;
-      if (JSON.stringify(A.cfg.doiNguyenLieu || []) !== __prevEvJson) dayClear('evAllDone');
       if ((A.cfg.knbMua | 0) > demKnb()) dayClear('knbDone');
       if ((A.cfg.lbMua | 0) > dayGet('lb')) dayClear('lbDone');
       delete A.cool.khan;
@@ -1511,7 +1529,6 @@ class GameAutoPilot(
       delete A.cool.tt;
       delete A.cool.knb;
       delete A.cool.theGd;
-      delete A.cool.evHongBao;
       delete A.cool.tbk_tinvat;
       delete A.cool.tbk_use_tinvat;
       delete A.cool.tbk_enter;
@@ -1538,8 +1555,9 @@ class GameAutoPilot(
       A.cfg.tt2BuyQty = Math.min(100, Math.max(1, parseInt(A.cfg.tt2BuyQty, 10) || 1));
       A.cfg.qhtBuyQty = Math.min(100, Math.max(1, parseInt(A.cfg.qhtBuyQty, 10) || 1));
       window.__VLM_TARGET_PRIO__ = A.cfg.targetPriority;
+      var hasTowerOrbit = !!(A.cfg.thapNeDon || (A.cfg.afterDailyEnabled && A.cfg.thap && !A.cfg.afterDailyFarm));
       var effKite = 'off';
-      if (A.cfg.on && A.cfg.thapAfterMode === 'ORBIT') {
+      if (A.cfg.on && hasTowerOrbit && A.cfg.thapAfterMode === 'ORBIT') {
         effKite = (A.cfg.thapNeDonStyle === 'MELEE') ? 'melee' : ((A.cfg.thapNeDonStyle === 'RANGED') ? 'ranged' : 'auto');
       }
       window.__VLM_TOWER_KITE__ = effKite;
@@ -1575,14 +1593,14 @@ class GameAutoPilot(
       A.saveTriggeredAt = nowCfg;
       A.saveGraceUntil = nowCfg + 18000;
       A.cfgSeq = (A.cfgSeq | 0) + 1;
-      note('[Auto ' + VER + '] Luu & quet ngay (ChiLT=' + (A.cfg.thapNeDon ? A.cfg.thapAfterMode : 'Tat') + ', TBK=' + (A.cfg.tbk ? 'Bat' : 'Tat') + ', bangTV=' + (A.cfg.tbkTinVat ? 1 : 0) + ', LB=' + (A.cfg.bangLbdt ? 1 : 0) + ', PD=' + (A.cfg.bangPd ? 1 : 0) + ', SauHD=' + (!A.cfg.afterDailyEnabled ? 'Tat' : ((A.cfg.thap && !A.cfg.afterDailyFarm) ? ('LT:' + A.cfg.thapAfterMode) : ('LC:' + (A.cfg.farmMap || '1')))) + ', QHT=' + (A.cfg.qht ? 1 : 0) + ')');
+      var farmNoteName = isAutoLevelMapKey(A.cfg.farmMap) ? 'Theo cap' : (A.cfg.farmMap || '1');
+      note('[Auto ' + VER + '] Luu & quet ngay (ChiLT=' + (A.cfg.thapNeDon ? A.cfg.thapAfterMode : 'Tat') + ', TBK=' + (A.cfg.tbk ? 'Bat' : 'Tat') + ', bangTV=' + (A.cfg.tbkTinVat ? 1 : 0) + ', LB=' + (A.cfg.bangLbdt ? 1 : 0) + ', PD=' + (A.cfg.bangPd ? 1 : 0) + ', SauHD=' + (!A.cfg.afterDailyEnabled ? 'Tat' : ((A.cfg.thap && !A.cfg.afterDailyFarm) ? ('LT:' + A.cfg.thapAfterMode) : ('LC:' + farmNoteName))) + ', QHT=' + (A.cfg.qht ? 1 : 0) + ')');
       A.cool = {};
       A.lastMapSelected = '';
       A.pbOut = 0;
       A.tbkFailCount = 0;
       delete A.cool.tbk_tinvat;
       delete A.cool.tbk_use_tinvat;
-      delete A.cool.evHongBao;
       delete A.cool.tbk_enter;
       A.koWaitingRecovery = false;
       if (A.cfg.afterDailyFarm || (A.cfg.afterDailyEnabled && !A.cfg.thap)) {
@@ -1632,7 +1650,6 @@ class GameAutoPilot(
       A.tbkFailCount = 0;
       delete A.cool.tbk_tinvat;
       delete A.cool.tbk_use_tinvat;
-      delete A.cool.evHongBao;
       delete A.cool.tbk_enter; A.pbSeen = 0; A.gate = 0; A.cool = {};
       try { if (typeof towerLockSet === 'function') towerLockSet(false); } catch (eTl0) {}
       try { if (typeof bossHkPrevSet === 'function') bossHkPrevSet(null); } catch (eBh0) {}
@@ -4251,236 +4268,6 @@ class GameAutoPilot(
     }
   }
 
-  async function doiNguyenLieuThua(I) {
-    var items = A.cfg.doiNguyenLieu || [];
-    if (items.length === 0 || dayGet('evAllDone') > 0) return;
-
-    var canChay = function () {
-      if (!A.cfg.on || !ranh()) return false;
-      if (A.st && (A.st.o !== 'game' || Date.now() - A.stT >= 90000)) return false;
-      if (A.st && ['phoban', 'bosstuan', 'thap', 'tbk', 'baokho'].indexOf(A.st.noi) >= 0) return false;
-      if (I.dg || I.tower || I.sat || I.dead) return false;
-      return true;
-    };
-    if (!canChay() || (A.cool.evHongBao > Date.now()) || isModalLocked()) return;
-
-    var md = document.getElementById('modal');
-    var gift = document.getElementById('giftBtn');
-    if (!gift || !isVis(gift)) {
-      var gCands = document.querySelectorAll('[data-open="gift"], [data-act="gift"], [title*="Phần thưởng" i], [aria-label*="Phần thưởng" i], button, [role="button"], .btn');
-      for (var gi = 0; gi < gCands.length; gi++) {
-        var gc = gCands[gi];
-        if (!isVis(gc) || gc.disabled || (md && md.contains(gc))) continue;
-        var gt = cleanUiLabel(gc.textContent || gc.getAttribute('title') || gc.getAttribute('aria-label') || '');
-        if (gt === 'phan thuong' || (gt.indexOf('phan thuong') >= 0 && gt.length <= 22)) {
-          gift = gc;
-          break;
-        }
-      }
-    }
-    if (!md || !md.classList.contains('hidden') || !gift || gift.disabled) return;
-    if (!ready('evHongBao', 45000)) return;
-
-    var giftMo = function () {
-      return !md.classList.contains('hidden') && !!(document.querySelector('#mBody #giftTabs') || document.getElementById('giftTabs'));
-    };
-
-    var findEventTab = function () {
-      var tabs = document.querySelectorAll('#mBody #giftTabs button, #giftTabs button, #mBody [data-g]');
-      var fixedTabs = ['diem danh', 'moc cap', 'phuc duyen', 'thanh tuu'];
-      var fallbackEv = null;
-      for (var ti = 0; ti < tabs.length; ti++) {
-        var tb = tabs[ti];
-        if (!tb || tb.disabled || !isVis(tb)) continue;
-        var dg = String(tb.getAttribute('data-g') || '').toLowerCase();
-        var lbl = cleanUiLabel(tb.textContent || '');
-        if (lbl.indexOf('giang sinh') >= 0 || lbl.indexOf('noel') >= 0 || lbl.indexOf('su kien') >= 0 ||
-            lbl.indexOf('nha giao') >= 0 || lbl.indexOf('tet') >= 0 || lbl.indexOf('trung thu') >= 0 ||
-            dg === 'gs' || dg === 'noel' || dg === 'xmas' || dg === 'ng' || dg === 'ev' || dg === 'event' || dg === 'sk') {
-          return tb;
-        }
-        if (lbl && fixedTabs.indexOf(lbl) < 0 && !fallbackEv) {
-          fallbackEv = tb;
-        }
-      }
-      return fallbackEv;
-    };
-
-    var tenCuaHang = function (row) {
-      if (!row) return '';
-      var span = row.querySelector('span');
-      var src = span || row;
-      var clone = src.cloneNode(true);
-      var rm = clone.querySelectorAll('small, button');
-      for (var r = 0; r < rm.length; r++) rm[r].remove();
-      var na = cleanUiLabel(clone.textContent || '');
-      na = na.replace(/\s+\d+\s+moi\s+loai[\s\S]*/, '');
-      na = na.replace(/\s+\d+\s+\d+\s+hom\s+nay[\s\S]*/, '');
-      return na.replace(/^\d+\s+/, '').trim();
-    };
-
-    var findExchangeBtnInRow = function (row) {
-      if (!row) return null;
-      var btns = row.querySelectorAll('button, [role="button"]');
-      for (var j = 0; j < btns.length; j++) {
-        var b = btns[j];
-        if (!b) continue;
-        var attrs = b.attributes || [];
-        for (var ai = 0; ai < attrs.length; ai++) {
-          var an = attrs[ai].name || '';
-          var av = String(attrs[ai].value || '');
-          if (an.indexOf('data-') === 0 && av.indexOf('doi:') === 0) return b;
-        }
-        var lbl = cleanUiLabel(b.textContent || '');
-        if (lbl === 'doi' || lbl.indexOf('doi ') === 0) {
-          var rTxt = noAccent(row.textContent || '');
-          if (/\d+\s*\/\s*\d+\s+hom\s+nay/i.test(rTxt) || rTxt.indexOf('moi loai') >= 0) return b;
-        }
-      }
-      return null;
-    };
-
-    var nutTheoTen = function (ten) {
-      if (!giftMo()) return null;
-      var want = cleanUiLabel(ten);
-      var rows = document.querySelectorAll('#mBody .qrow');
-      for (var i = 0; i < rows.length; i++) {
-        var b = findExchangeBtnInRow(rows[i]);
-        if (!b) continue;
-        if (tenCuaHang(rows[i]) === want) return b;
-      }
-      var allBtns = document.querySelectorAll('#mBody button');
-      for (var k = 0; k < allBtns.length; k++) {
-        var bk = allBtns[k];
-        if (cleanUiLabel(bk.textContent || '') !== 'doi') continue;
-        var parentRow = bk.closest ? (bk.closest('.qrow, .row, .item, li, tr') || bk.parentElement) : bk.parentElement;
-        if (!parentRow) continue;
-        var pTxt = noAccent(parentRow.textContent || '');
-        if (!/\d+\s*\/\s*\d+\s+hom\s+nay/i.test(pTxt)) continue;
-        if (tenCuaHang(parentRow) === want) return bk;
-      }
-      return null;
-    };
-
-    var dem = function (b) {
-      var row = b && b.closest ? (b.closest('.qrow, .row, .item, li, tr') || b.parentElement) : null;
-      if (!row) return null;
-      var s = row.querySelector('small');
-      var m = s ? /(\d+)\s*\/\s*(\d+)\s+hom\s+nay/i.exec(noAccent(s.textContent || '')) : null;
-      if (!m) m = /(\d+)\s*\/\s*(\d+)\s+hom\s+nay/i.exec(noAccent(row.textContent || ''));
-      if (!m) return null;
-      var n = Number(m[1]), mx = Number(m[2]);
-      if (!isFinite(n) || !isFinite(mx)) return null;
-      if (n !== Math.floor(n) || mx !== Math.floor(mx)) return null;
-      if (n < 0 || n > mx || mx > 1000) return null;
-      return { n: n, mx: mx };
-    };
-
-    var anyNut = function () {
-      for (var i = 0; i < items.length; i++) {
-        if (nutTheoTen(items[i])) return true;
-      }
-      return false;
-    };
-
-    var cho = async function (tim) {
-      var end = Date.now() + 3000;
-      while (canChay() && !tim() && Date.now() < end) await sleep(100);
-      return canChay() && tim();
-    };
-
-    if (!canChay()) return;
-    lockModal(25000);
-    stealthObj().enter();
-    try {
-      gift.click();
-      if (!await cho(giftMo)) { A.cool.evHongBao = Date.now() + 2 * 60000; return; }
-      var tab = findEventTab();
-      if (!tab || tab.disabled) {
-        A.cool.evHongBao = Date.now() + 5 * 60000;
-        note('[SuKien] Khong tim thay tab Su kien trong Phan thuong');
-        return;
-      }
-      if (!canChay()) return;
-      tab.click();
-      if (!await cho(anyNut)) {
-        A.cool.evHongBao = Date.now() + 3 * 60000;
-        note('[SuKien] Khong tim thay muc Doi nguyen lieu thua trong tab ' + cleanUiLabel(tab.textContent || ''));
-        return;
-      }
-
-      var evSeen = 0;
-      var evAllMax = true;
-      for (var q = 0; q < items.length; q++) {
-        var ten = items[q];
-        if (!canChay()) break;
-
-        var b = nutTheoTen(ten);
-        var info0 = dem(b);
-        if (!b || info0 === null) continue;
-
-        var count = 0;
-        while (b && !b.disabled && canChay() && count < 500) {
-          var d0 = dem(b);
-          if (d0 === null || d0.n >= d0.mx) break;
-          var t0 = d0.n;
-          try { if (b.scrollIntoView) b.scrollIntoView({ block: 'center' }); } catch (eSc) {}
-          b.click();
-
-          var endWait = Date.now() + 2600;
-          var confirmed = false;
-          while (Date.now() < endWait && canChay()) {
-            await sleep(100);
-            b = nutTheoTen(ten);
-            var d1 = dem(b);
-            if (d1 !== null && d1.n > t0) {
-              confirmed = true;
-              count += (d1.n - t0);
-              break;
-            }
-            if (!b || b.disabled) {
-              await sleep(220);
-              b = nutTheoTen(ten);
-              var d2 = dem(b);
-              if (d2 !== null && d2.n > t0) {
-                confirmed = true;
-                count += (d2.n - t0);
-              }
-              break;
-            }
-          }
-          if (!confirmed) {
-            if (!b || b.disabled) break;
-            A.cool.evHongBao = Date.now() + 2 * 60000;
-            note('[SuKien] Chua doi them duoc ' + ten + ' (co the thieu nguyen lieu), bo qua');
-            break;
-          }
-          await sleep(120);
-        }
-        if (count > 0) {
-          note('Da doi ' + count + ' ' + ten + ' (Su kien Giang Sinh)');
-        }
-        var dAfter = dem(nutTheoTen(ten));
-        if (dAfter !== null) {
-          evSeen++;
-          if (dAfter.n < dAfter.mx) evAllMax = false;
-        } else {
-          evAllMax = false;
-        }
-      }
-      if (evSeen === items.length && evAllMax) {
-        dayAdd('evAllDone', 1);
-        note('[SuKien] Da doi du 100% cac muc da chon hom nay -> bo qua toi 00:00');
-      } else if (evSeen > 0) {
-        A.cool.evHongBao = Date.now() + 8 * 60000;
-      }
-    } finally {
-      await closeModalCleanly(md);
-      stealthObj().leave();
-      unlockModal();
-    }
-  }
-
   var KNB_GIA = 1e4, KNB_NGAY = 1000;
   var knbGhiLoi = false;
 
@@ -5431,7 +5218,90 @@ class GameAutoPilot(
     return null;
   }
 
+  var VLM_TRAINING_MAPS = __MAPS__;
+  var FARM_MAP_AUTO_TOKEN = '__AUTO_LEVEL__';
+
+  function isAutoLevelMapKey(raw) {
+    var s = String(raw || '').trim();
+    if (!s) return false;
+    if (s === FARM_MAP_AUTO_TOKEN) return true;
+    var na = noAccent(s).replace(/\s+/g, ' ').trim();
+    return na === 'tu doi theo cap' || na === '__auto_level__';
+  }
+
+  function findTrainingMapEntry(raw) {
+    var k = normalizeMapCompareKey(raw || '');
+    if (!k) return null;
+    for (var i = 0; i < VLM_TRAINING_MAPS.length; i++) {
+      if (VLM_TRAINING_MAPS[i].k === k) return VLM_TRAINING_MAPS[i];
+    }
+    for (var j = 0; j < VLM_TRAINING_MAPS.length; j++) {
+      var tk = VLM_TRAINING_MAPS[j].k;
+      if (tk && (k.indexOf(tk) >= 0 || tk.indexOf(k) >= 0)) return VLM_TRAINING_MAPS[j];
+    }
+    return null;
+  }
+
+  function readLivePlayerLevel(I) {
+    try {
+      var live = (window.__VLM_GAME_STATE__ && typeof window.__VLM_GAME_STATE__.getLive === 'function')
+        ? window.__VLM_GAME_STATE__.getLive()
+        : null;
+      if (live && typeof live.lvl === 'number' && live.lvl > 0) return live.lvl | 0;
+    } catch (eLv) {}
+    if (I && typeof I.lvl === 'number' && I.lvl > 0) return I.lvl | 0;
+    if (A.st && typeof A.st.cap === 'number' && A.st.cap > 0) return A.st.cap | 0;
+    try {
+      var lvEl = document.getElementById('lvS') || document.getElementById('lv');
+      var parsedLv = lvEl ? parseInt(lvEl.textContent || '', 10) : 0;
+      if (parsedLv > 0) return parsedLv;
+    } catch (eLvDom) {}
+    return 1;
+  }
+
+  function resolveAutoLevelMapEntry(I) {
+    var lvl = readLivePlayerLevel(I);
+    var targetZone = Math.min(19, Math.max(0, Math.floor(Math.max(1, lvl) / 10)));
+    var chosen = null;
+    for (var i = 0; i < VLM_TRAINING_MAPS.length; i++) {
+      if (VLM_TRAINING_MAPS[i].z === targetZone && VLM_TRAINING_MAPS[i].a === 0) {
+        chosen = VLM_TRAINING_MAPS[i];
+        break;
+      }
+    }
+    return { lvl: lvl, entry: chosen || VLM_TRAINING_MAPS[0] };
+  }
+
   function isAlreadyOnTrainingMap(I, targetMapName) {
+    var live = null;
+    try {
+      if (window.__VLM_GAME_STATE__ && typeof window.__VLM_GAME_STATE__.getLive === 'function') {
+        live = window.__VLM_GAME_STATE__.getLive();
+      }
+    } catch (eLive) {}
+
+    if (isAutoLevelMapKey(targetMapName)) {
+      var autoSpec = resolveAutoLevelMapEntry(I);
+      var ideal = autoSpec.entry;
+      if (live && typeof live.zone === 'number') {
+        if (live.zone === ideal.z && (live.alt | 0) === 0) return true;
+        if (A._autoLevelFallback &&
+            A._autoLevelFallback.idealZone === ideal.z &&
+            (Date.now() - (A._autoLevelFallback.at || 0) < 90000) &&
+            live.zone === A._autoLevelFallback.actualZone &&
+            (live.alt | 0) === 0) {
+          return true;
+        }
+        return false;
+      }
+      targetMapName = ideal.n;
+    }
+
+    var entry = findTrainingMapEntry(targetMapName);
+    if (entry && live && typeof live.zone === 'number') {
+      return live.zone === entry.z && (live.alt | 0) === (entry.a | 0);
+    }
+
     var rawNA = noAccent(targetMapName || '').replace(/\s+/g, ' ').trim();
     var isViSon = rawNA.indexOf('vi son') >= 0 || rawNA.indexOf('son dao') >= 0;
     var isMacBac = rawNA.indexOf('mac bac') >= 0 || rawNA.indexOf('thao nguyen') >= 0;
@@ -5681,14 +5551,19 @@ class GameAutoPilot(
   }
 
   async function selectTrainingMap(I, targetMapName) {
-    var rawNA = noAccent(targetMapName || '').replace(/\s+/g, ' ').trim();
+    var isAutoLv = isAutoLevelMapKey(targetMapName);
+    var autoSpec = isAutoLv ? resolveAutoLevelMapEntry(I) : null;
+    var resolvedEntry = isAutoLv ? autoSpec.entry : findTrainingMapEntry(targetMapName);
+    var rawSourceName = resolvedEntry ? resolvedEntry.n : targetMapName;
+
+    var rawNA = noAccent(rawSourceName || '').replace(/\s+/g, ' ').trim();
     var isViSon = rawNA.indexOf('vi son') >= 0 || rawNA.indexOf('son dao') >= 0;
     var isMacBac = rawNA.indexOf('mac bac') >= 0 || rawNA.indexOf('thao nguyen') >= 0;
-    var targetClean = isViSon ? 'Vi sơn đảo' : (isMacBac ? 'Mạc Bắc Thảo Nguyên' : String(targetMapName || '').trim());
+    var targetClean = isViSon ? 'Vi sơn đảo' : (isMacBac ? 'Mạc Bắc Thảo Nguyên' : String(rawSourceName || '').trim());
     if (!targetClean) return false;
     var wantNA = isViSon ? 'vi son dao' : (isMacBac ? 'mac bac thao nguyen' : normalizeMapCompareKey(targetClean));
 
-    if (isAlreadyOnTrainingMap(I, targetClean)) {
+    if (isAlreadyOnTrainingMap(I, targetMapName)) {
       A.lastMapSelected = targetClean;
       A.forceMapSwitchUntil = 0;
       return true;
@@ -5698,6 +5573,117 @@ class GameAutoPilot(
     if (!forceNow && (isUserControlling(4500) || isModalLocked())) return false;
     if (!forceNow && !ready('select_map', 8000)) return false;
     if (forceNow && !ready('select_map_force', 1500)) return false;
+
+    // Ưu tiên chuẩn v622: #u20zone -> #u20zl -> [data-za="z:a"] / .zrow[data-z="z"] (hỗ trợ đủ 39 map & Tự đổi theo cấp)
+    var zBtn = document.getElementById('u20zone');
+    if (zBtn) {
+      var zl = document.getElementById('u20zl');
+      var zlWasHidden = !zl || zl.classList.contains('hidden');
+      var mSt = document.getElementById('__vlm_map_stealth');
+      if (!mSt && document.head) {
+        mSt = document.createElement('style');
+        mSt.id = '__vlm_map_stealth';
+        mSt.textContent = '#u20zl { opacity: 0 !important; pointer-events: none !important; transition: none !important; }';
+        document.head.appendChild(mSt);
+      }
+      try {
+        if (zlWasHidden) {
+          try { zBtn.click(); } catch (eZ0) { dispatchRealUiClick(zBtn); }
+          var wZlEnd = Date.now() + 700;
+          while (Date.now() < wZlEnd) {
+            zl = document.getElementById('u20zl');
+            if (zl && !zl.classList.contains('hidden')) break;
+            await sleep(50);
+          }
+        }
+        if (zl && !zl.classList.contains('hidden')) {
+          var pickedZone = resolvedEntry ? resolvedEntry.z : -1;
+          var pickedName = targetClean;
+          var btn = null;
+          var findZoneBtn = function (zIdx, aIdx) {
+            if (aIdx > 0) {
+              var ab = zl.querySelector('[data-za="' + zIdx + ':' + aIdx + '"]');
+              return (ab && !ab.disabled) ? ab : null;
+            }
+            var pb = zl.querySelector('[data-za="' + zIdx + ':0"]');
+            if (pb && !pb.disabled) return pb;
+            var zr = zl.querySelector('.zrow[data-z="' + zIdx + '"]');
+            return (zr && !zr.disabled) ? zr : null;
+          };
+
+          if (isAutoLv && resolvedEntry) {
+            for (var candZ = resolvedEntry.z; candZ >= 0; candZ--) {
+              var candBtn = findZoneBtn(candZ, 0);
+              if (candBtn) {
+                btn = candBtn;
+                pickedZone = candZ;
+                for (var mi = 0; mi < VLM_TRAINING_MAPS.length; mi++) {
+                  if (VLM_TRAINING_MAPS[mi].z === candZ && VLM_TRAINING_MAPS[mi].a === 0) {
+                    pickedName = VLM_TRAINING_MAPS[mi].n;
+                    break;
+                  }
+                }
+                break;
+              }
+            }
+            if (btn) {
+              if (pickedZone < resolvedEntry.z) {
+                A._autoLevelFallback = { idealZone: resolvedEntry.z, actualZone: pickedZone, at: Date.now() };
+              } else {
+                A._autoLevelFallback = null;
+              }
+              var liveNow = (window.__VLM_GAME_STATE__ && typeof window.__VLM_GAME_STATE__.getLive === 'function')
+                ? window.__VLM_GAME_STATE__.getLive()
+                : null;
+              if (liveNow && typeof liveNow.zone === 'number' && liveNow.zone === pickedZone && (liveNow.alt | 0) === 0) {
+                A.lastMapSelected = pickedName;
+                A.forceMapSwitchUntil = 0;
+                return true;
+              }
+            }
+          } else if (resolvedEntry) {
+            btn = findZoneBtn(resolvedEntry.z, resolvedEntry.a);
+          }
+
+          if (!btn && !isAutoLv) {
+            var allZBtns = zl.querySelectorAll('button[data-za], button.zrow');
+            for (var zi = 0; zi < allZBtns.length; zi++) {
+              var zb = allZBtns[zi];
+              if (!zb || zb.disabled) continue;
+              var zTxt = normalizeMapCompareKey(zb.textContent || '');
+              if (zTxt === wantNA || (wantNA && zTxt.indexOf(wantNA) >= 0)) {
+                btn = zb;
+                break;
+              }
+            }
+          }
+
+          if (btn) {
+            try { btn.scrollIntoView({ block: 'center', inline: 'nearest' }); } catch (eSvZ) {}
+            try { btn.click(); } catch (eClZ) { dispatchRealUiClick(btn); }
+            await sleep(260);
+            A.lastMapSelected = pickedName;
+            A.forceMapSwitchUntil = 0;
+            note(isAutoLv
+              ? ('Tu doi map theo cap ' + autoSpec.lvl + ': ' + pickedName)
+              : ('Da chuyen sang map Luyen Cong: ' + pickedName));
+            return true;
+          }
+        }
+      } finally {
+        try {
+          var zlEnd = document.getElementById('u20zl');
+          if (zlEnd && zlWasHidden && !zlEnd.classList.contains('hidden')) {
+            zlEnd.classList.add('hidden');
+          }
+        } catch (eZlC) {}
+        setTimeout(function () {
+          try { var s = document.getElementById('__vlm_map_stealth'); if (s) s.remove(); } catch (eRmZ) {}
+        }, 80);
+      }
+      A.cool.select_map = Date.now() + 4000;
+      return false;
+    }
 
     var pickerBtn = findMapPickerButton();
 
@@ -7794,7 +7780,8 @@ class GameAutoPilot(
       var styleDesc = rOnly.style ? (' · ' + (rOnly.skill || rOnly.sect || 'Tu nhan dien') + ' -> ' + (rOnly.style === 'melee' ? 'Danh gan 90' : 'Danh xa 400')) : '';
       note('Che do Chi Leo Thap (' + towerModeLabel + styleDesc + ') · Dung tu uong buff');
     } else if (afterFarmActive && justSaved && ready('after_daily_ok_note', 8000)) {
-      note('Da xong hoat dong -> chuyen Luyen Cong' + (A.cfg.farmMap ? (' (' + A.cfg.farmMap + ')') : ''));
+      var farmOkLbl = isAutoLevelMapKey(A.cfg.farmMap) ? 'Tự đổi theo cấp' : A.cfg.farmMap;
+      note('Da xong hoat dong -> chuyen Luyen Cong' + (farmOkLbl ? (' (' + farmOkLbl + ')') : ''));
     } else if (afterTowerActive && justSaved && ready('after_daily_ok_note', 8000)) {
       note('Da xong hoat dong -> chuyen Leo Thap (' + towerModeLabel + ')');
     } else if (!forceOnlyTower && A.cfg.afterDailyEnabled && !dailyDone && justSaved && ready('after_daily_wait_note', 8000)) {
@@ -8031,10 +8018,6 @@ class GameAutoPilot(
       if (dayGet('knbDone') > 0) done.push('KNB');
       else todo.push('KNB');
     }
-    if (A.cfg.doiNguyenLieu && A.cfg.doiNguyenLieu.length > 0) {
-      if (dayGet('evAllDone') > 0) done.push('SuKien');
-      else todo.push('SuKien');
-    }
     if (A.cfg.st && (A.cfg.lbMua | 0) > 0 && lv >= 20) {
       if (dayGet('lbDone') > 0) done.push('LB-ST');
       else todo.push('LB-ST');
@@ -8101,7 +8084,6 @@ class GameAutoPilot(
       delete A.cool.tt;
       delete A.cool.knb;
       delete A.cool.theGd;
-      delete A.cool.evHongBao;
       delete A.cool.tbk_tinvat;
       delete A.cool.tbk_use_tinvat;
       delete A.cool.tbk_enter;
@@ -8235,15 +8217,13 @@ class GameAutoPilot(
           [khan, 'khan'],
           [muaVaDungTinVatThienBaoKho, 'bangHoi'],
           [muaTheGiaoDich, 'theGd'],
-          [muaKnb, 'knb'],
-          [doiNguyenLieuThua, 'suKien']
+          [muaKnb, 'knb']
         ] : [
           [suDungVatPhamTieuHao, 'buff'],
           [khan, 'khan'],
           [muaVaDungTinVatThienBaoKho, 'bangHoi'],
           [muaTheGiaoDich, 'theGd'],
-          [muaKnb, 'knb'],
-          [doiNguyenLieuThua, 'suKien']
+          [muaKnb, 'knb']
         ];
         for (var mi = 0; mi < modalTasks.length; mi++) {
           if (!await safeStep(modalTasks[mi][0], modalTasks[mi][1])) break;
@@ -8279,7 +8259,9 @@ class GameAutoPilot(
         var pbDoneA = !(A.cfg.pb && !pbXong());
         var tbkDoneA = !(A.cfg.tbk && !tbkXong() && !(A.cool.tbk_skip_err && Date.now() < A.cool.tbk_skip_err));
         var curM = readDomModeFallback() || Iafter.mode || 'farm';
-        if (!A.cfg.thapNeDon && A.cfg.afterDailyEnabled && A.cfg.afterDailyFarm && !A.cfg.thap &&
+        var inBossHkWindow = !!getActiveBossHkSlot();
+        if (!A.cfg.thapNeDon && !inBossHkWindow && !Iafter._fallback &&
+            A.cfg.afterDailyEnabled && A.cfg.afterDailyFarm && !A.cfg.thap &&
             A.cfg.farmMap && dtDoneA && stDoneA && pbDoneA && tbkDoneA &&
             curM === 'farm' && !Iafter.dg && !Iafter.tower && !Iafter.sat && !Iafter.dead && !isInTowerNow() && !isInTbkNow() &&
             !isAlreadyOnTrainingMap(Iafter, A.cfg.farmMap)) {

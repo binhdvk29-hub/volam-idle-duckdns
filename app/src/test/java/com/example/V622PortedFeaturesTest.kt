@@ -98,6 +98,7 @@ class V622PortedFeaturesTest {
     fun autoConfig_serializesNewFieldsAndSupportsSkill150() {
         val cfg = AutoConfig(
             on = true,
+            thapNeDon = true,
             thapAfterMode = AutoConfig.THAP_MODE_ORBIT,
             thapNeDonStyle = AutoConfig.ORBIT_AUTO,
             thapMainSkill = "dai luc kim cang chuong",
@@ -106,7 +107,8 @@ class V622PortedFeaturesTest {
             antiLagDelaySec = 99,
             ttlBuyQty = 150,
             tt2BuyQty = 0,
-            qhtBuyQty = 25
+            qhtBuyQty = 25,
+            farmMap = AutoConfig.FARM_MAP_AUTO_BY_LEVEL
         )
         val parsed = AutoConfig.fromJson(cfg.toJson().toString())
         assertEquals(AutoConfig.TARGET_PRIO_BOSS, parsed.targetPriority)
@@ -116,13 +118,33 @@ class V622PortedFeaturesTest {
         assertEquals(1, parsed.tt2BuyQty)
         assertEquals(25, parsed.qhtBuyQty)
         assertEquals("dai luc kim cang chuong", parsed.thapMainSkill)
+        assertEquals(AutoConfig.FARM_MAP_AUTO_BY_LEVEL, parsed.farmMap)
+        assertFalse(cfg.toJson().has("doiNguyenLieu"))
         assertEquals(AutoConfig.ORBIT_MELEE, parsed.resolvedOrbitCombatStyle())
         assertEquals("auto", parsed.resolvedTowerKiteMode())
         assertEquals(AutoConfig.ORBIT_MELEE, parsed.resolvedCombatRange())
 
         assertNotNull(AutoConfig.findMainSkill("Vi Đà Hiến Xử"))
         assertEquals(AutoConfig.ORBIT_RANGED, AutoConfig.findMainSkill("Vi Đà Hiến Xử")?.combatStyle)
-        assertEquals("off", AutoConfig(thapAfterMode = AutoConfig.THAP_MODE_NORMAL).resolvedTowerKiteMode())
+        assertEquals("off", AutoConfig(thapNeDon = true, thapAfterMode = AutoConfig.THAP_MODE_NORMAL).resolvedTowerKiteMode())
+        // Không bật Leo Tháp (dù thapAfterMode vẫn lưu ORBIT) -> không rò cờ né vòng tròn
+        assertEquals(
+            "off",
+            AutoConfig(
+                on = true,
+                thapNeDon = false,
+                afterDailyEnabled = true,
+                afterDailyFarm = true,
+                thap = false,
+                thapAfterMode = AutoConfig.THAP_MODE_ORBIT
+            ).resolvedTowerKiteMode()
+        )
+        assertTrue(AutoConfig.isAutoLevelFarmMap(AutoConfig.FARM_MAP_AUTO_BY_LEVEL))
+        assertTrue(AutoConfig.isAutoLevelFarmMap("Tự đổi theo cấp"))
+        assertEquals("Dược Vương Cốc", AutoConfig.resolveTrainingMapForLevel(1).name)
+        assertEquals("Hoa Sơn", AutoConfig.resolveTrainingMapForLevel(15).name)
+        assertEquals("Chân núi Trường Bạch", AutoConfig.resolveTrainingMapForLevel(80).name)
+        assertEquals("Dương Trung động", AutoConfig.resolveTrainingMapForLevel(200).name)
     }
 
     @Test
@@ -153,5 +175,11 @@ class V622PortedFeaturesTest {
         assertTrue(script.contains("window.__VLM_GAME_BUFFS__"))
         assertTrue(script.contains("window.__VLM_TOWER_KITE_NATIVE__"))
         assertTrue(script.contains("window.__vlmAssistTimer"))
+        assertFalse(script.contains("doiNguyenLieuThua"))
+        assertTrue(script.contains("FARM_MAP_AUTO_TOKEN"))
+        assertTrue(script.contains("resolveAutoLevelMapEntry"))
+        assertTrue(script.contains("u20zone"))
+        assertTrue(script.contains("inBossHkWindow"))
+        assertFalse(script.contains("__MAPS__"))
     }
 }
