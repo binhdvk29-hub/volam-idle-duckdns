@@ -16,10 +16,44 @@ object GameScriptInjector {
 
     fun buildClearStorageScript(): String {
         return """
-        try {
-            localStorage.clear();
-            sessionStorage.clear();
-        } catch(e) {}
+        (function() {
+            try { localStorage.clear(); } catch(e) {}
+            try { sessionStorage.clear(); } catch(e) {}
+            try {
+                if (window.indexedDB) {
+                    indexedDB.deleteDatabase('volam-sqlite-outbox');
+                    if (typeof indexedDB.databases === 'function') {
+                        indexedDB.databases().then(function(dbs) {
+                            if (Array.isArray(dbs)) {
+                                dbs.forEach(function(d) {
+                                    if (d && d.name) {
+                                        try { indexedDB.deleteDatabase(d.name); } catch(eDb) {}
+                                    }
+                                });
+                            }
+                        }).catch(function() {});
+                    }
+                }
+            } catch(eIdb) {}
+            try {
+                if (window.caches && typeof window.caches.keys === 'function') {
+                    caches.keys().then(function(keys) {
+                        if (Array.isArray(keys)) {
+                            keys.forEach(function(k) { caches.delete(k).catch(function() {}); });
+                        }
+                    }).catch(function() {});
+                }
+            } catch(eCache) {}
+            try {
+                if (navigator.serviceWorker && typeof navigator.serviceWorker.getRegistrations === 'function') {
+                    navigator.serviceWorker.getRegistrations().then(function(regs) {
+                        if (Array.isArray(regs)) {
+                            regs.forEach(function(r) { r.unregister().catch(function() {}); });
+                        }
+                    }).catch(function() {});
+                }
+            } catch(eSw) {}
+        })();
         """.trimIndent()
     }
 

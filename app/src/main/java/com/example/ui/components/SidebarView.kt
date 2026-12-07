@@ -88,7 +88,7 @@ fun SidebarView(
             containerColor = Color(0xD9121B17),
             title = {
                 Text(
-                    text = "Xoá lịch sử web & Cache?",
+                    text = "Xoá sạch Cache & Data web?",
                     color = Color(0xFFF2D18C),
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold
@@ -96,8 +96,9 @@ fun SidebarView(
             },
             text = {
                 Text(
-                    text = "Toàn bộ bộ nhớ đệm (Cache) và lịch sử duyệt web của tất cả tab sẽ bị xoá. " +
-                        "Tài khoản đã lưu và phiên đăng nhập vẫn được giữ nguyên.",
+                    text = "Sẽ dừng các tab đang mở và xoá sạch Cache, Lịch sử web, Cookies, " +
+                        "LocalStorage, SessionStorage, IndexedDB và Service Worker của mọi tab để sửa lỗi dữ liệu. " +
+                        "Tài khoản & cấu hình Auto lưu trong app vẫn được giữ nguyên.",
                     color = Color(0xFFCBD5E1),
                     fontSize = 11.sp
                 )
@@ -111,7 +112,7 @@ fun SidebarView(
                     colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFF34D399)),
                     modifier = Modifier.testTag("sidebar_clear_cache_confirm")
                 ) {
-                    Text("Xoá Cache", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text("Xoá sạch Data", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -437,7 +438,7 @@ fun SidebarView(
                 contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
             ) {
                 Text(
-                    text = "🧹 Xoá lịch sử web & Cache",
+                    text = "🧹 Xoá sạch Cache & Data web",
                     fontSize = 10.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1

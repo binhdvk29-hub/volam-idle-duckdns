@@ -211,5 +211,13 @@ class V622PortedFeaturesTest {
         assertTrue(autoLogin.contains("localGameLoading"))
         assertTrue(autoLogin.contains("sessionEndedNotice"))
         assertTrue(autoLogin.contains("equipmentRecoveryNotice"))
+
+        val clearScript = GameScriptInjector.buildClearStorageScript()
+        assertTrue(clearScript.contains("localStorage.clear"))
+        assertTrue(clearScript.contains("sessionStorage.clear"))
+        assertTrue(clearScript.contains("volam-sqlite-outbox"))
+        assertTrue(clearScript.contains("indexedDB.databases"))
+        assertTrue(clearScript.contains("caches.keys"))
+        assertTrue(clearScript.contains("serviceWorker"))
     }
 }

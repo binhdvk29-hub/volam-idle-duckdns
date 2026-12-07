@@ -481,13 +481,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun clearWebCacheAndHistory() {
-        tabManager.clearWebCacheAndHistory()
+        KeepAliveService.stop(getApplication())
         runCatching {
             Toast.makeText(
                 getApplication(),
-                "🧹 Đã xoá lịch sử web & Cache (giữ nguyên tài khoản)",
-                Toast.LENGTH_LONG
+                "🧹 Đang dừng tab và xoá sạch Cache & Data web...",
+                Toast.LENGTH_SHORT
             ).show()
+        }
+        tabManager.clearWebCacheAndHistory {
+            runCatching {
+                Toast.makeText(
+                    getApplication(),
+                    "✅ Đã xoá sạch Cache, Cookies, IndexedDB & LocalStorage (giữ tài khoản & Auto)",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
         }
     }
 

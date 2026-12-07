@@ -17,9 +17,13 @@ import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
+import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.webkit.WebViewDatabase
 import android.widget.Toast
+import androidx.webkit.Profile
+import androidx.webkit.ProfileStore
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.example.KeepAliveService
@@ -178,6 +182,9 @@ class GameTabManager(
 
     @Volatile
     private var isSleepModeActive = false
+
+    @Volatile
+    private var isDeepClearingWebData = false
 
     @Volatile
     private var isAppInBackgroundFlag = false
@@ -724,6 +731,10 @@ class GameTabManager(
     }
 
     fun loginAll() {
+        if (isDeepClearingWebData) {
+            mainHandler.postDelayed({ loginAll() }, 200L)
+            return
+        }
         invalidatePatchedGameJsCache()
         _isSystemRunning.value = true
         KeepAliveService.start(context)
@@ -775,6 +786,10 @@ class GameTabManager(
 
     fun openSingleTab(tabIndex: Int) {
         if (tabIndex !in 0 until tabCount) return
+        if (isDeepClearingWebData) {
+            mainHandler.postDelayed({ openSingleTab(tabIndex) }, 200L)
+            return
+        }
         recoveryRunnables[tabIndex]?.let { mainHandler.removeCallbacks(it) }
         recoveryRunnables[tabIndex] = null
         cancelGracefulStop(tabIndex)
@@ -1089,49 +1104,172 @@ class GameTabManager(
         }
     }
 
-    fun clearWebCacheAndHistory() {
-        synchronized(patchedGameJsLock) {
-            patchedGameJsCache.clear()
+    fun clearWebCacheAndHistory(onComplete: (() -> Unit)? = null) {
+        if (isDeepClearingWebData) return
+        isDeepClearingWebData = true
+        invalidatePatchedGameJsCache()
+        _isSystemRunning.value = false
+        for (i in webViews.indices) {
+            isTabActive[i] = false
+            retryRunnables[i]?.let { mainHandler.removeCallbacks(it) }
+            retryRunnables[i] = null
+            recoveryRunnables[i]?.let { mainHandler.removeCallbacks(it) }
+            recoveryRunnables[i] = null
+            cancelGracefulStop(i)
+            cancelDesyncRecovery(i)
+            recoveryBlocked[i] = false
+            recoveryHistory[i].clear()
         }
+
         mainHandler.post {
+            val clearJs = GameScriptInjector.buildClearStorageScript()
             for (i in webViews.indices) {
+                setTabState(i, TabLifecycleState.IDLE)
+                updateStatus(i, "🧹 Đang xoá sạch Cache & Data...")
+                autoPilot.onTabRemoved(i)
                 val wv = webViews[i] ?: continue
                 runCatching {
-                    wv.clearCache(true)
-                    wv.clearHistory()
-                    wv.clearFormData()
-                }
-            }
-        }
-        coroutineScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-            val cacheNames = setOf(
-                "Cache", "Code Cache", "GPUCache", "GrShaderCache",
-                "ShaderCache", "CacheStorage", "DawnCache", "DawnWebGPUCache"
-            )
-            fun purgeCacheSubdirs(dir: java.io.File?) {
-                if (dir == null || !dir.exists() || !dir.isDirectory) return
-                val children = dir.listFiles() ?: return
-                for (child in children) {
-                    if (child.name in cacheNames) {
-                        runCatching { child.deleteRecursively() }
-                    } else if (child.isDirectory && child.name != "Local Storage" && child.name != "IndexedDB") {
-                        purgeCacheSubdirs(child)
+                    val curUrl = wv.url
+                    if (!curUrl.isNullOrBlank() && curUrl != "about:blank") {
+                        wv.evaluateJavascript(clearJs, null)
                     }
                 }
             }
-            runCatching {
-                context.cacheDir?.listFiles()?.forEach { child ->
-                    runCatching { child.deleteRecursively() }
-                }
-            }
-            val dataRoot = context.filesDir?.parentFile
-            if (dataRoot != null && dataRoot.exists()) {
-                dataRoot.listFiles()?.forEach { child ->
-                    if (child.isDirectory && child.name.startsWith("app_webview")) {
-                        purgeCacheSubdirs(child)
+
+            mainHandler.postDelayed({
+                for (i in webViews.indices) {
+                    val wv = webViews[i]
+                    webViews[i] = null
+                    if (wv != null) {
+                        runCatching {
+                            wv.stopLoading()
+                            wv.loadUrl("about:blank")
+                            wv.clearCache(true)
+                            wv.clearHistory()
+                            wv.clearFormData()
+                        }
+                        runCatching { (wv.parent as? ViewGroup)?.removeView(wv) }
+                        runCatching { wv.destroy() }
                     }
                 }
-            }
+
+                runCatching {
+                    CookieManager.getInstance().removeAllCookies(null)
+                    CookieManager.getInstance().flush()
+                }
+                runCatching { WebStorage.getInstance().deleteAllData() }
+                runCatching {
+                    WebViewDatabase.getInstance(context).apply {
+                        clearFormData()
+                        clearHttpAuthUsernamePassword()
+                    }
+                }
+
+                if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
+                    runCatching {
+                        val store = ProfileStore.getInstance()
+                        for (name in store.allProfileNames) {
+                            runCatching {
+                                store.getProfile(name)?.let { profile ->
+                                    profile.cookieManager.removeAllCookies(null)
+                                    profile.cookieManager.flush()
+                                    profile.webStorage.deleteAllData()
+                                }
+                            }
+                            if (name != Profile.DEFAULT_PROFILE_NAME) {
+                                runCatching { store.deleteProfile(name) }
+                            }
+                        }
+                    }
+                }
+
+                mainHandler.postDelayed({
+                    coroutineScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                        val purgeDirNames = setOf(
+                            "Cache", "Code Cache", "GPUCache", "GrShaderCache",
+                            "ShaderCache", "CacheStorage", "DawnCache", "DawnWebGPUCache",
+                            "Shared Dictionary", "IndexedDB", "Local Storage",
+                            "Session Storage", "Service Worker", "WebStorage",
+                            "databases", "File System", "blob_storage",
+                            "BudgetDatabase", "Platform Notifications",
+                            "Site Characteristics Database", "VideoDecodeStats",
+                            "OptimizationGuidePredictionModels", "MediaFoundationWidevineCdm"
+                        )
+                        val purgeFileNames = setOf(
+                            "Cookies", "Cookies-journal", "Network Persistent State",
+                            "QuotaManager", "QuotaManager-journal",
+                            "TransportSecurity", "Trust Tokens", "Trust Tokens-journal",
+                            "Reporting and NEL", "Reporting and NEL-journal",
+                            "Web Data", "Web Data-journal",
+                            "Visited Links", "History", "History-journal",
+                            "Top Sites", "Top Sites-journal"
+                        )
+                        fun purgeWebViewData(dir: java.io.File?) {
+                            if (dir == null || !dir.exists() || !dir.isDirectory) return
+                            val children = dir.listFiles() ?: return
+                            for (child in children) {
+                                val name = child.name
+                                when {
+                                    child.isDirectory && (
+                                        name in purgeDirNames ||
+                                        name == "Profile" ||
+                                        name.startsWith("Profile ") ||
+                                        name.startsWith("Isolated_")
+                                    ) -> runCatching { child.deleteRecursively() }
+                                    child.isFile && name in purgeFileNames ->
+                                        runCatching { child.delete() }
+                                    child.isDirectory -> purgeWebViewData(child)
+                                }
+                            }
+                        }
+                        runCatching {
+                            context.cacheDir?.listFiles()?.forEach { child ->
+                                runCatching { child.deleteRecursively() }
+                            }
+                        }
+                        runCatching {
+                            context.codeCacheDir?.listFiles()?.forEach { child ->
+                                if (child.name.contains("webview", ignoreCase = true) ||
+                                    child.name in purgeDirNames
+                                ) {
+                                    runCatching { child.deleteRecursively() }
+                                }
+                            }
+                        }
+                        val dataRoot = context.filesDir?.parentFile
+                        if (dataRoot != null && dataRoot.exists()) {
+                            dataRoot.listFiles()?.forEach { child ->
+                                if (child.isDirectory && child.name.startsWith("app_webview")) {
+                                    purgeWebViewData(child)
+                                } else if (child.isDirectory && child.name == "databases") {
+                                    child.listFiles()?.forEach { dbFile ->
+                                        if (dbFile.name.startsWith("webview", ignoreCase = true) ||
+                                            dbFile.name.startsWith("http_auth", ignoreCase = true)
+                                        ) {
+                                            runCatching { dbFile.deleteRecursively() }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        runCatching {
+                            context.noBackupFilesDir?.listFiles()?.forEach { child ->
+                                if (child.isDirectory && child.name.startsWith("app_webview")) {
+                                    purgeWebViewData(child)
+                                }
+                            }
+                        }
+                        mainHandler.post {
+                            for (i in webViews.indices) {
+                                setTabState(i, TabLifecycleState.IDLE)
+                                updateStatus(i, "Chờ mở tab (Đã xoá sạch Data)")
+                            }
+                            isDeepClearingWebData = false
+                            onComplete?.invoke()
+                        }
+                    }
+                }, 200L)
+            }, 200L)
         }
     }
 
@@ -1155,6 +1293,9 @@ class GameTabManager(
                 if (!finished) {
                     finished = true
                     try {
+                        wv.clearCache(true)
+                        wv.clearHistory()
+                        wv.clearFormData()
                         wv.stopLoading()
                         wv.loadUrl("about:blank")
                     } catch (_: Exception) {}
@@ -1172,10 +1313,19 @@ class GameTabManager(
             if (multiProfile) {
                 try {
                     val profile = WebViewCompat.getProfile(wv)
-                    profile.cookieManager.removeAllCookies { finish() }
+                    profile.cookieManager.removeAllCookies {
+                        runCatching { profile.cookieManager.flush() }
+                        finish()
+                    }
                     profile.webStorage.deleteAllData()
                 } catch (_: Exception) {
                     finish()
+                }
+            } else {
+                runCatching {
+                    CookieManager.getInstance().removeAllCookies(null)
+                    CookieManager.getInstance().flush()
+                    WebStorage.getInstance().deleteAllData()
                 }
             }
 
