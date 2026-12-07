@@ -23,6 +23,95 @@ object GameScriptInjector {
         """.trimIndent()
     }
 
+    fun buildGracefulExitGameScript(): String {
+        return """
+        (function () {
+            try {
+                if (window.__vlmExitingGame) return 'ALREADY_EXITING';
+                var isVis = function (el) {
+                    if (!el || el.hidden) return false;
+                    var cs = window.getComputedStyle(el);
+                    if (!cs || cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) return false;
+                    var r = el.getBoundingClientRect();
+                    return r.width > 0 && r.height > 0;
+                };
+                var csOut = document.getElementById('csOut');
+                var onCharSelect = isVis(csOut);
+                var app = document.getElementById('app');
+                var heroName = document.getElementById('heroName');
+                var loading = document.getElementById('appLoading');
+                var gate = document.getElementById('accountGate');
+                var csel = document.getElementById('csel');
+                var inGame = Boolean(
+                    app &&
+                    (!loading || loading.hidden || !isVis(loading)) &&
+                    (!gate || !isVis(gate)) &&
+                    (!csel || !isVis(csel)) &&
+                    heroName && heroName.textContent.trim().length > 0
+                );
+                if (!inGame && !onCharSelect) return 'NOT_IN_GAME';
+                window.__vlmExitingGame = true;
+
+                var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+                var waitForEl = async function (sel, timeoutMs) {
+                    var endAt = Date.now() + (timeoutMs || 1500);
+                    while (Date.now() < endAt) {
+                        var el = document.querySelector(sel);
+                        if (el && isVis(el)) return el;
+                        await sleep(80);
+                    }
+                    return null;
+                };
+                (async function () {
+                    try {
+                        if (onCharSelect) {
+                            csOut.click();
+                        } else {
+                            var existingConfirm = document.getElementById('loY');
+                            if (!isVis(existingConfirm)) {
+                                var modal = document.getElementById('modal');
+                                if (modal && !modal.classList.contains('hidden')) {
+                                    var mClose = document.getElementById('mClose');
+                                    if (mClose) mClose.click(); else modal.classList.add('hidden');
+                                    await sleep(100);
+                                }
+                                var logoutBtn = document.getElementById('bLogout');
+                                if (!isVis(logoutBtn)) {
+                                    if (document.body && document.body.classList.contains('compact')) {
+                                        var compactBtn = document.getElementById('compactBtn');
+                                        if (compactBtn) {
+                                            compactBtn.click();
+                                            await sleep(150);
+                                        }
+                                    }
+                                    var u20Sys = document.querySelector('#u20menu button[data-u="more"]');
+                                    var classicSys = document.querySelector('#tabs button[data-t="more"]');
+                                    var sysBtn = isVis(u20Sys) ? u20Sys : (isVis(classicSys) ? classicSys : (u20Sys || classicSys));
+                                    if (sysBtn) {
+                                        sysBtn.click();
+                                        logoutBtn = await waitForEl('#bLogout', 1500);
+                                    }
+                                }
+                                if (isVis(logoutBtn)) logoutBtn.click();
+                            }
+                        }
+                        var confirmBtn = await waitForEl('#loY', 1600);
+                        if (confirmBtn) {
+                            confirmBtn.click();
+                            return;
+                        }
+                    } catch (eEx) {}
+                    window.__vlmExitingGame = false;
+                })();
+                return 'TRIGGERED';
+            } catch (e) {
+                window.__vlmExitingGame = false;
+                return 'NOT_IN_GAME';
+            }
+        })();
+        """.trimIndent()
+    }
+
     private const val BASE_LAYOUT_FIX_CSS = """
         body.u20 #panel {
             max-width: calc(100% - 12px) !important;
@@ -488,6 +577,282 @@ window.__VLM_GAME_BUFFS__ = {
     }
   }
 };
+
+window.__VLM_GAME_STATE__ = {
+  getLive: function () {
+    if (typeof o === "undefined" || !o || !o.fac) return null;
+    const curZone = typeof DA === "function" && typeof d0 !== "undefined"
+      ? DA(Math.min(o.stage || 1, d0))
+      : null;
+    const curAlt = curZone !== null && o.zalt ? (Number(o.zalt[curZone]) || 0) : 0;
+    const dtLimit = typeof Qe === "function" ? (Number(Qe()) || 140) : 140;
+    const dtToday = o.dt && o.dt.today != null ? (Number(o.dt.today) || 0) : 0;
+    const safe = function (fn, fallback) {
+      try {
+        const v = fn();
+        return v === undefined ? fallback : v;
+      } catch (_) {
+        return fallback;
+      }
+    };
+    const lb = safe(function () { return typeof N === "function" ? (Number(N("misc", "lb")) || 0) : 0; }, 0);
+    const lbOk = safe(function () {
+      if (o.lvl < 20) return false;
+      if (typeof localDaTauClockDay === "function" && typeof localAssassinCanUse === "function") {
+        const day = localDaTauClockDay();
+        if (!day || !localAssassinCanUse(day, true)) return false;
+      }
+      if (typeof sourceAssassinBudget !== "undefined" && sourceAssassinBudget &&
+          sourceAssassinBudget.characterId === o.characterId && sourceAssassinBudget.remaining <= 0 &&
+          Date.now() < sourceAssassinBudget.resetAt) return false;
+      return true;
+    }, false);
+    const boatLeft = safe(function () {
+      return (typeof Xo === "function" && Xo() && typeof y0 === "function" && y0() && typeof Ve === "function") ? Ve() : 0;
+    }, 0);
+    const dgAvailable = safe(function () { return typeof qo === "function" && !!qo(); }, false);
+    const wb = safe(function () {
+      const r = I1();
+      return { tries: r.wbTries | 0, rank: r.wbRank || "", claimed: !!r.wbClaimed };
+    }, null);
+    const wbMax = safe(function () { return typeof qe === "number" ? qe : 3; }, 3);
+    const reborn = safe(function () { return Q().stat.reborn | 0; }, 0);
+    const invCount = Array.isArray(o.inv) ? o.inv.length : 0;
+    const invMax = safe(function () { return typeof INV_MAX === "number" ? INV_MAX : 0; }, 0);
+    const pendingTx = safe(function () { return typeof localRewardPending === "function" && !!localRewardPending(); }, false);
+    return {
+      mode: o.mode || "farm",
+      zone: curZone,
+      alt: curAlt,
+      town: Boolean(typeof l !== "undefined" && l && l.town),
+      inDg: Boolean(typeof l !== "undefined" && l && l.dg),
+      inTower: Boolean(typeof l !== "undefined" && l && l.tower),
+      inSat: Boolean(typeof l !== "undefined" && l && l.sat),
+      dtToday: dtToday,
+      dtLimit: dtLimit,
+      lvl: o.lvl | 0,
+      reborn: reborn,
+      lb: lb,
+      lbOk: lbOk,
+      boatLeft: boatLeft,
+      dgAvailable: dgAvailable,
+      wb: wb,
+      wbMax: wbMax,
+      invCount: invCount,
+      invMax: invMax,
+      pendingTx: pendingTx,
+      kps: Number(o.kps) || 0
+    };
+  }
+};
+
+window.__VLM_EXTRAS__ = {
+  ready: function () {
+    const auth = window.localGameAuth;
+    const storage = window.localGameStorage;
+    return Boolean(auth && storage && typeof o !== "undefined" && o && o.fac && typeof m0 === "number");
+  },
+  busy: function () {
+    const modal = document.getElementById("modal");
+    const storage = window.localGameStorage;
+    try {
+      return Boolean(
+        (typeof localRewardBusy !== "undefined" && localRewardBusy) ||
+        (typeof localRewardPending === "function" && localRewardPending()) ||
+        (storage && storage.frozen) ||
+        (modal && !modal.classList.contains("hidden"))
+      );
+    } catch (_) {
+      return true;
+    }
+  },
+  getRewardInfo: async function () {
+    if (!this.ready()) return { ok: false, reason: "not_ready" };
+    try {
+      if (typeof ka === "function" && typeof oe !== "undefined" && !oe.localLoading &&
+          (!oe.wallet || Date.now() - (oe.t || 0) > 60000)) {
+        await ka();
+      }
+    } catch (_) {}
+    const w = typeof oe !== "undefined" ? oe.wallet : null;
+    if (!w) return { ok: false, reason: "no_wallet" };
+    const limHb = (w.dailyLimits && w.dailyLimits.hb) ?? (w.dailyLimit ?? 20);
+    const limDhb = (w.dailyLimits && w.dailyLimits.dhb) ?? (w.dailyLimit ?? 20);
+    const usedHb = w.dailyUsed ? (w.dailyUsed.hb | 0) : 0;
+    const usedDhb = w.dailyUsed ? (w.dailyUsed.dhb | 0) : 0;
+    let achReady = 0;
+    try {
+      if (typeof localClaimableAchievements === "function") achReady = localClaimableAchievements(Q()).length;
+    } catch (_) {}
+    return {
+      ok: true,
+      hb: w.hb | 0,
+      dhb: w.dhb | 0,
+      hbOpenable: (w.hb | 0) > 0 && usedHb < limHb,
+      dhbOpenable: (w.dhb | 0) > 0 && usedDhb < limDhb,
+      achReady: achReady
+    };
+  },
+  openWallet: async function (kind) {
+    if (!this.ready() || this.busy()) return { ok: false, reason: "busy" };
+    try {
+      const r = await localRewardAction("/api/reward-wallet/open", { slot: m0, kind: kind, all: true });
+      return { ok: Boolean(r && r.ok !== false) };
+    } catch (err) {
+      return { ok: false, error: String(err && err.message ? err.message : err) };
+    }
+  },
+  claimAchievements: async function () {
+    if (!this.ready() || this.busy()) return { ok: false, reason: "busy" };
+    try {
+      const r = await localRewardAction("/api/reward-wallet/claim", { slot: m0, mode: "achievement" });
+      return { ok: Boolean(r && r.ok !== false) };
+    } catch (err) {
+      return { ok: false, error: String(err && err.message ? err.message : err) };
+    }
+  }
+};
+
+window.__VLM_CHRISTMAS__ = {
+  getContext: function () {
+    const auth = window.localGameAuth;
+    const storage = window.localGameStorage;
+    if (!auth || !auth.user || auth.user.id == null || !storage || typeof o === "undefined" || !o || !o.fac || typeof m0 !== "number") {
+      return { ok: false, reason: "not_ready" };
+    }
+    if (typeof localTradeApi !== "function") {
+      return { ok: false, reason: "no_api" };
+    }
+    const key = "vltk_christmas_pending:" + auth.user.id + ":" + storage.generation;
+    const rawPending = localStorage.getItem(key);
+    let pendingSlot = null;
+    if (rawPending) {
+      try {
+        const parsed = JSON.parse(rawPending);
+        if (parsed && parsed.payload && Number.isInteger(parsed.payload.slot)) {
+          pendingSlot = parsed.payload.slot;
+        }
+      } catch (_) {}
+    }
+    const modal = document.getElementById("modal");
+    const panelOpen = Boolean(document.getElementById("christmasPanel") && modal && !modal.classList.contains("hidden"));
+    const rewardBusy = Boolean(
+      (typeof localRewardBusy !== "undefined" && localRewardBusy) ||
+      (typeof localRewardPending === "function" && localRewardPending()) ||
+      storage.frozen
+    );
+    return {
+      ok: true,
+      slot: m0,
+      accountId: auth.user.id,
+      generation: storage.generation,
+      pendingKey: key,
+      hasPending: Boolean(rawPending),
+      pendingSlot: pendingSlot,
+      panelOpen: panelOpen,
+      rewardBusy: rewardBusy
+    };
+  },
+  fetchState: async function () {
+    const ctx = this.getContext();
+    if (!ctx.ok) return ctx;
+    try {
+      const data = await localTradeApi("/api/events/christmas/state");
+      if (!data || data.seasonId !== "christmas-2026") {
+        return { ok: false, reason: "invalid_state" };
+      }
+      return { ok: true, state: data, slot: ctx.slot, receivedAt: performance.now() };
+    } catch (err) {
+      return { ok: false, error: String(err && err.message ? err.message : err) };
+    }
+  },
+  runAction: async function (actionPayload, seasonId, retryPendingOnly) {
+    const ctx = this.getContext();
+    if (!ctx.ok) return ctx;
+    if (ctx.panelOpen) return { ok: false, reason: "panel_open" };
+    if (ctx.rewardBusy) return { ok: false, reason: "reward_busy" };
+    if (window.__vlmChristmasActionBusy) return { ok: false, reason: "busy" };
+    const key = ctx.pendingKey;
+    const existingRaw = localStorage.getItem(key);
+    let operation = null;
+    if (existingRaw) {
+      if (!retryPendingOnly) return { ok: false, reason: "pending_exists" };
+      try {
+        operation = JSON.parse(existingRaw);
+      } catch (_) {
+        return { ok: false, reason: "pending_corrupt" };
+      }
+      if (!operation || operation.url !== "/api/events/christmas/action" || !operation.payload ||
+          operation.payload.accountId !== ctx.accountId || operation.payload.generation !== ctx.generation ||
+          operation.payload.slot !== ctx.slot || typeof operation.payload.requestId !== "string") {
+        return { ok: false, reason: "pending_mismatch" };
+      }
+    } else {
+      if (retryPendingOnly) return { ok: false, reason: "no_pending" };
+      if (!window.crypto || typeof window.crypto.randomUUID !== "function") {
+        return { ok: false, reason: "no_uuid" };
+      }
+      operation = {
+        url: "/api/events/christmas/action",
+        payload: {
+          ...actionPayload,
+          slot: ctx.slot,
+          accountId: ctx.accountId,
+          generation: ctx.generation,
+          seasonId: seasonId || "christmas-2026",
+          requestId: window.crypto.randomUUID()
+        }
+      };
+      localStorage.setItem(key, JSON.stringify(operation));
+    }
+    window.__vlmChristmasActionBusy = true;
+    let acknowledged = false;
+    try {
+      const result = await localTradeApi(operation.url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(operation.payload)
+      });
+      if (!result || result.ok !== true || result.action !== operation.payload.action) {
+        throw Object.assign(new Error("Máy chủ chưa xác nhận kết quả."), { uncertain: true });
+      }
+      acknowledged = true;
+      if (localStorage.getItem(key) === JSON.stringify(operation)) {
+        localStorage.removeItem(key);
+      }
+      return { ok: true, result: result };
+    } catch (err) {
+      if (!err?.uncertain && !acknowledged) {
+        try {
+          if (localStorage.getItem(key) === JSON.stringify(operation)) {
+            localStorage.removeItem(key);
+          }
+        } catch (_) {}
+      }
+      return {
+        ok: false,
+        uncertain: Boolean(err?.uncertain || acknowledged),
+        error: String(err && err.message ? err.message : err)
+      };
+    } finally {
+      window.__vlmChristmasActionBusy = false;
+    }
+  }
+};
+
+var __vlmCaptureScrolls = function (selectors) {
+  const saved = [];
+  for (const sel of selectors) {
+    const el = document.querySelector(sel);
+    if (el && el.scrollTop > 0) saved.push([el, el.scrollTop]);
+  }
+  return saved;
+};
+var __vlmRestoreScrolls = function (saved) {
+  for (const [el, top] of saved) {
+    if (el && el.isConnected) el.scrollTop = top;
+  }
+};
 """.trimIndent()
 
         val tdCombatAnchor = "      !(l.stunT > 0) && !actorActionLocked(v) &&\n" +
@@ -499,6 +864,98 @@ window.__VLM_GAME_BUFFS__ = {
         if (patched.contains(tdCombatAnchor) && patched.contains(rDAnchor)) {
             patched = patched.replace(rDAnchor, towerKiteHelper + "\n" + buffBridgeHelper + "\n" + rDAnchor)
             patched = patched.replace(tdCombatAnchor, tdCombatRepl)
+        }
+
+        val dprAnchor = "  const requested = Math.min(2, window.devicePixelRatio || 1) * ${'$'}8();"
+        val dprRepl = "  const requested = Math.min(window.__VLM_DPR_CAP__ || 1.25, window.devicePixelRatio || 1) * ${'$'}8();"
+        if (patched.contains(dprAnchor)) {
+            patched = patched.replace(dprAnchor, dprRepl)
+        }
+
+        val drawFnAnchor = "var D_ = function (A) {"
+        val drawFnRepl = "var D_ = function (A) {\n  if (window.__VLM_SKIP_DRAW__) return;"
+        if (patched.contains(drawFnAnchor)) {
+            patched = patched.replace(drawFnAnchor, drawFnRepl)
+        }
+
+        val sourceLootAnchor =
+            "  if (result.equipmentIds.length) {\n" +
+            "    localEquipmentRun(\"source-loot\", async () => {\n" +
+            "      await localEquipmentAutoEquip();\n" +
+            "      await localEquipmentLoot(true, false, true);\n" +
+            "      await localEquipmentAutoFuse(true);\n" +
+            "      await localEquipmentAutoStable();\n" +
+            "      await localEquipmentAutoJunk();\n" +
+            "    });\n" +
+            "  }"
+        val sourceLootRepl =
+            "  if (result.equipmentIds.length) {\n" +
+            "    localEquipmentRun(\"source-loot\", async () => {\n" +
+            "      window.__vlmBgLootDepth = (window.__vlmBgLootDepth || 0) + 1;\n" +
+            "      try {\n" +
+            "        await localEquipmentAutoEquip();\n" +
+            "        await localEquipmentLoot(true, false, true);\n" +
+            "        await localEquipmentAutoFuse(true);\n" +
+            "        await localEquipmentAutoStable();\n" +
+            "        await localEquipmentAutoJunk();\n" +
+            "      } finally {\n" +
+            "        window.__vlmBgLootDepth = Math.max(0, (window.__vlmBgLootDepth || 1) - 1);\n" +
+            "      }\n" +
+            "    });\n" +
+            "  }"
+        if (patched.contains(sourceLootAnchor)) {
+            patched = patched.replace(sourceLootAnchor, sourceLootRepl)
+        }
+
+        val anAnchor =
+            "var An = function () {\n" +
+            "  renderLootInventory();\n" +
+            "};"
+        val anRepl =
+            "var An = function () {\n" +
+            "  const __s = typeof __vlmCaptureScrolls === \"function\" ? __vlmCaptureScrolls([\"#panel\", \"#u2bagw\", \"#t-inv\"]) : [];\n" +
+            "  renderLootInventory();\n" +
+            "  if (typeof __vlmRestoreScrolls === \"function\") __vlmRestoreScrolls(__s);\n" +
+            "};"
+        if (patched.contains(anAnchor)) {
+            patched = patched.replace(anAnchor, anRepl)
+        }
+
+        val vAnchor =
+            "var V = function () {\n" +
+            "  (typeof cg == \"function\" && cg(),\n" +
+            "    o.fac &&\n" +
+            "      (l.dirty && D0(),\n" +
+            "      { log: yv, char: Bs, skill: Zn, inv: An, forge: ll, quest: m2, more: Ao }[PA](),\n" +
+            "      PA !== \"inv\" && typeof dn == \"function\" && dn() && ((R = !1), An()),\n" +
+            "      qA(),\n" +
+            "      _s()));\n" +
+            "};"
+        val vRepl =
+            "var V = function () {\n" +
+            "  typeof cg == \"function\" && cg();\n" +
+            "  if (!o.fac) return;\n" +
+            "  l.dirty && D0();\n" +
+            "  const __bgLoot = (window.__vlmBgLootDepth || 0) > 0;\n" +
+            "  if (__bgLoot && PA !== \"inv\" && PA !== \"char\") {\n" +
+            "    if (typeof dn == \"function\" && dn()) R = !0;\n" +
+            "  } else {\n" +
+            "    const __s = typeof __vlmCaptureScrolls === \"function\" ? __vlmCaptureScrolls([\"#panel\", \"#t-\" + PA, \"#u2bagw\"]) : [];\n" +
+            "    ({ log: yv, char: Bs, skill: Zn, inv: An, forge: ll, quest: m2, more: Ao }[PA]());\n" +
+            "    PA !== \"inv\" && typeof dn == \"function\" && dn() && ((R = !1), An());\n" +
+            "    if (typeof __vlmRestoreScrolls === \"function\") __vlmRestoreScrolls(__s);\n" +
+            "  }\n" +
+            "  qA();\n" +
+            "  _s();\n" +
+            "};"
+        if (patched.contains(vAnchor)) {
+            patched = patched.replace(vAnchor, vRepl)
+        }
+
+        val pInvAnchor = "R && (PA === \"inv\" || (typeof dn == \"function\" && dn())) && An());"
+        val pInvRepl = "R && (PA === \"inv\" || (typeof dn == \"function\" && dn())) && (performance.now() - (window.__vlmLastAnAt || 0) >= 350) && ((window.__vlmLastAnAt = performance.now()), An()));"
+        if (patched.contains(pInvAnchor)) {
+            patched = patched.replace(pInvAnchor, pInvRepl)
         }
 
         return patched

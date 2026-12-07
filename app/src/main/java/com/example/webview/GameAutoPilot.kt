@@ -114,7 +114,13 @@ data class AutoConfig(
     val antiLagDelaySec: Int = 12,
     val ttlBuyQty: Int = 1,
     val tt2BuyQty: Int = 1,
-    val qhtBuyQty: Int = 1
+    val qhtBuyQty: Int = 1,
+    val evChristmasCheckIn: Boolean = false,
+    val evChristmasEscort: Boolean = false,
+    val evChristmasBoss: Boolean = false,
+    val evChristmasTree: Boolean = false,
+    val autoRewards: Boolean = false,
+    val doAssassinBoat: Boolean = true
 ) {
     fun toJson(): JSONObject {
         val o = JSONObject()
@@ -156,6 +162,12 @@ data class AutoConfig(
         o.put("ttlBuyQty", clampBuyQty(ttlBuyQty))
         o.put("tt2BuyQty", clampBuyQty(tt2BuyQty))
         o.put("qhtBuyQty", clampBuyQty(qhtBuyQty))
+        o.put("evChristmasCheckIn", evChristmasCheckIn)
+        o.put("evChristmasEscort", evChristmasEscort)
+        o.put("evChristmasBoss", evChristmasBoss)
+        o.put("evChristmasTree", evChristmasTree)
+        o.put("autoRewards", autoRewards)
+        o.put("doAssassinBoat", doAssassinBoat)
 
         val arr = org.json.JSONArray()
         doiNguyenLieu.forEach { arr.put(it) }
@@ -572,7 +584,13 @@ data class AutoConfig(
                 antiLagDelaySec = clampAntiLagDelaySec(o.optInt("antiLagDelaySec", DEF.antiLagDelaySec)),
                 ttlBuyQty = clampBuyQty(o.optInt("ttlBuyQty", DEF.ttlBuyQty)),
                 tt2BuyQty = clampBuyQty(o.optInt("tt2BuyQty", DEF.tt2BuyQty)),
-                qhtBuyQty = clampBuyQty(o.optInt("qhtBuyQty", DEF.qhtBuyQty))
+                qhtBuyQty = clampBuyQty(o.optInt("qhtBuyQty", DEF.qhtBuyQty)),
+                evChristmasCheckIn = o.optBoolean("evChristmasCheckIn", DEF.evChristmasCheckIn),
+                evChristmasEscort = o.optBoolean("evChristmasEscort", DEF.evChristmasEscort),
+                evChristmasBoss = o.optBoolean("evChristmasBoss", DEF.evChristmasBoss),
+                evChristmasTree = o.optBoolean("evChristmasTree", DEF.evChristmasTree),
+                autoRewards = o.optBoolean("autoRewards", DEF.autoRewards),
+                doAssassinBoat = o.optBoolean("doAssassinBoat", DEF.doAssassinBoat)
             )
         }
 
@@ -592,7 +610,7 @@ class GameAutoPilot(
         private const val TICK_MS = 25_000L
         private const val FULL_EVERY = 5L
         private const val SWEEP_7M_MS = 7L * 60L * 1000L
-        const val SCRIPT_VER = "vlmauto-93"
+        const val SCRIPT_VER = "vlmauto-94"
         const val KNB_NGAY_MAX = 1000
         const val EV_DHB_MAX = 1
         const val EV_HB_MAX = 3
@@ -1127,12 +1145,19 @@ class GameAutoPilot(
   var DEF = { on: false, theGiaoDich: false, dt: true, ldtMua: true, k2k: 0, pd: true, st: true, lbMua: 0,
     knbMua: 0, knbGiu: 0, qua: true, evHb: false, evDhb: false, khan: true, ttl: true,
     ttlMua: false, tt2: true, tt2Mua: false, pb: true, afterDailyEnabled: false, afterDailyFarm: false, farmMap: '', tbk: false, thap: false, thapAfterMode: 'NORMAL', thapNeDon: false, thapNeDonStyle: 'AUTO', thapMainSkill: '', qht: false, qhtMua: false,
-    targetPriority: 'near', antiLagCorner: true, antiLagDelaySec: 12, ttlBuyQty: 1, tt2BuyQty: 1, qhtBuyQty: 1 };
+    targetPriority: 'near', antiLagCorner: true, antiLagDelaySec: 12, ttlBuyQty: 1, tt2BuyQty: 1, qhtBuyQty: 1,
+    evChristmasCheckIn: false, evChristmasEscort: false, evChristmasBoss: false, evChristmasTree: false,
+    autoRewards: false, doAssassinBoat: true };
 
   var A = {
     cfg: Object.assign({}, DEF, CFG0 || {}),
     busy: false,
     buffBusy: false,
+    christmasBusy: false,
+    christmasNextCheckAt: 0,
+    christmasLastPendingRetryAt: 0,
+    rewardsBusy: false,
+    rewardsNextAt: 0,
     antiLagRunning: false,
     antiLagStuckSince: 0,
     antiLagLastKills: null,
@@ -1246,8 +1271,23 @@ class GameAutoPilot(
       var I = A.info || {};
       var dt = I.dt || {};
       var dtToday = (dt.today !== undefined) ? (dt.today | 0) : 0;
-      var dtMax = (dt.max !== undefined && (dt.max | 0) > 0) ? (dt.max | 0) : 200;
+      var dtMax = (dt.max !== undefined && (dt.max | 0) > 0) ? (dt.max | 0) : 140;
       var dtStr = dt.du ? (dtMax + '/' + dtMax + ' (Xong)') : (dtToday + '/' + dtMax);
+
+      var liveTel = (window.__VLM_GAME_STATE__ && typeof window.__VLM_GAME_STATE__.getLive === 'function')
+        ? window.__VLM_GAME_STATE__.getLive()
+        : null;
+      var warnParts = [];
+      if (liveTel) {
+        if (liveTel.lvl >= 200 && liveTel.reborn < 10) warnParts.push('⚠ Cấp 200: Chuyển sinh');
+        if (liveTel.invMax > 0 && liveTel.invCount >= liveTel.invMax) warnParts.push('⚠ Túi đầy');
+        if (liveTel.pendingTx) warnParts.push('⚠ GD chờ xác nhận');
+      }
+      var kph = liveTel && liveTel.kps > 0 ? Math.round(liveTel.kps * 3600) : 0;
+      var statusParts = [];
+      if (warnParts.length) statusParts.push(warnParts.join(' · '));
+      if (kph > 0) statusParts.push('~' + kph + ' quái/h');
+      if (extraStatus) statusParts.push(String(extraStatus));
 
       var knbCap = Math.min(KNB_NGAY, Math.max(0, A.cfg.knbMua | 0));
       var knbDone = demKnb();
@@ -1263,7 +1303,7 @@ class GameAutoPilot(
         bossHoangKim: bossHkDone + '/4 lượt',
         daTauQuest: dtStr,
         knbSummary: knbStr,
-        actionStatus: extraStatus ? String(extraStatus) : ''
+        actionStatus: statusParts.join(' • ')
       };
       window.AndroidBridge.onLiveTelemetry(TAB, JSON.stringify(payload));
     } catch (eTel) {}
@@ -1415,6 +1455,8 @@ class GameAutoPilot(
     var prevSt = !!A.cfg.st;
     var prevDt = !!A.cfg.dt;
     var prevTtl = !!A.cfg.ttl;
+    var prevXmas = !!(A.cfg.evChristmasCheckIn || A.cfg.evChristmasEscort || A.cfg.evChristmasBoss || A.cfg.evChristmasTree);
+    var prevRewards = !!A.cfg.autoRewards;
     var prevTt2 = !!A.cfg.tt2;
     var prevQht = !!A.cfg.qht;
     var prevTtlMua = !!A.cfg.ttlMua;
@@ -1480,6 +1522,10 @@ class GameAutoPilot(
       delete A.cool.pb_probe;
       if (A.cfg.st && !prevSt) dayClear('stx');
       if (A.cfg.dt && !prevDt) delete A.cool.dt_stall_skip;
+      var curXmas = !!(A.cfg.evChristmasCheckIn || A.cfg.evChristmasEscort || A.cfg.evChristmasBoss || A.cfg.evChristmasTree);
+      if (curXmas && !prevXmas) A.christmasNextCheckAt = 0;
+      if (A.cfg.autoRewards && !prevRewards) A.rewardsNextAt = 0;
+      A.cfg.doAssassinBoat = A.cfg.doAssassinBoat !== false;
       A.cfg.thapAfterMode = (String(A.cfg.thapAfterMode || '').toUpperCase().trim() === 'ORBIT') ? 'ORBIT' : 'NORMAL';
       A.cfg.thapNeDon = !!A.cfg.thapNeDon;
       A.cfg.thapNeDonStyle = normalizeOrbitStyleJs(A.cfg.thapNeDonStyle);
@@ -2250,7 +2296,7 @@ class GameAutoPilot(
       if (!stEl && document.head) {
         stEl = document.createElement('style');
         stEl.id = stId;
-        stEl.textContent = '#modal, #u20zl, #mswMenu, #panel { opacity: 0 !important; pointer-events: none !important; transition: none !important; }';
+        stEl.textContent = '#modal, #u20zl, #mswMenu { opacity: 0 !important; pointer-events: none !important; transition: none !important; }';
         document.head.appendChild(stEl);
       }
       try {
@@ -2284,15 +2330,6 @@ class GameAutoPilot(
         if (zl && !zl.classList.contains('hidden')) zl.classList.add('hidden');
         var mm = document.getElementById('mswMenu');
         if (mm && !mm.classList.contains('hidden')) mm.classList.add('hidden');
-        var panel = document.getElementById('panel');
-        var compactBtn = document.getElementById('compactBtn');
-        var appEl = document.getElementById('app');
-        if (panel && compactBtn && appEl) {
-          var pRect = panel.getBoundingClientRect();
-          if (pRect.height > 80 && !appEl.classList.contains('compact')) {
-            compactBtn.click();
-          }
-        }
       } catch (eIdle) {}
     };
     if (!window.__vlmIdleCleanupTimer) {
@@ -2307,23 +2344,32 @@ class GameAutoPilot(
       }
       if (act === 'info') {
         var s = v622ReadSave() || {};
+        var live = (window.__VLM_GAME_STATE__ && typeof window.__VLM_GAME_STATE__.getLive === 'function')
+          ? window.__VLM_GAME_STATE__.getLive()
+          : null;
         var dtObj = s.dt || {};
-        var today = dtObj.today | 0;
-        var maxDt = 200;
+        var today = live ? (live.dtToday | 0) : (dtObj.today | 0);
+        var maxDt = (live && live.dtLimit > 0) ? (live.dtLimit | 0) : 140;
         var inv = Array.isArray(s.inv) ? s.inv : [];
-        var countItem = function (re) {
+        var countItem = function (re, miscKey) {
           var c = 0;
           for (var i = 0; i < inv.length; i++) {
             var it = inv[i];
             if (!it) continue;
+            if (miscKey && it.misc === miscKey) { c += (it.q || it.qty || it.cnt || 1) | 0; continue; }
             var nm = String(it.n || it.name || it.id || '');
             if (re.test(nm)) c += (it.q || it.qty || it.cnt || 1) | 0;
           }
           return c;
         };
-        var dm = readDomModeFallback() || s.mode || 'farm';
+        var dm = (live && live.mode) || readDomModeFallback() || s.mode || 'farm';
         var stLbl = (document.getElementById('stageLbl')?.textContent || '').toLowerCase();
-        var lvNum = parseInt((document.getElementById('lv')?.textContent || ''), 10) || (s.lvl | 0) || 1;
+        var lvNum = (live && live.lvl > 0) ? (live.lvl | 0) : (parseInt((document.getElementById('lv')?.textContent || ''), 10) || (s.lvl | 0) || 1);
+        var allowExtras = A.cfg.doAssassinBoat !== false;
+        var lbCount = live ? (live.lb | 0) : countItem(/lệnh bài sát thủ|satthu/i, 'lb');
+        var stExhausted = !allowExtras || (live ? (lbCount <= 0 || !live.lbOk) : false);
+        var boatCount = (allowExtras && live) ? (live.boatLeft | 0) : 0;
+        var pbConVal = (live && live.dgAvailable === false) ? 0 : undefined;
         return {
           ok: true,
           lvl: lvNum,
@@ -2331,25 +2377,35 @@ class GameAutoPilot(
           dt: { today: today, max: maxDt, con: Math.max(0, maxDt - today), du: today >= maxDt, auto: !!(dtObj.auto || s.autoDt) },
           autoLdt: !!(s.autoLdt || dtObj.autoLdt),
           autoSt: !!(s.autoSt),
-          ldt: countItem(/lệnh bài dã tẩu|lbdt|ldt/i),
-          lb: countItem(/lệnh bài sát thủ|satthu/i),
+          ldt: countItem(/lệnh bài dã tẩu|lbdt|ldt/i, 'ldt'),
+          lb: lbCount,
+          stDu: stExhausted,
+          pldCon: boatCount,
+          pbCon: pbConVal,
           knb: (s.knb | 0),
           fd: ((s.rw && s.rw.fd) | 0),
-          dg: /phó bản|dược vương|thiên bảo|hoàng lăng|boss tuần|phong lăng/i.test(stLbl),
-          tower: /tháp|tầng/i.test(stLbl) || isInTowerNow(),
-          sat: /sát thủ/i.test(stLbl),
+          dg: live ? !!live.inDg : /phó bản|dược vương|thiên bảo|hoàng lăng|boss tuần|phong lăng/i.test(stLbl),
+          tower: live ? !!live.inTower : (/tháp|tầng/i.test(stLbl) || isInTowerNow()),
+          sat: live ? !!live.inSat : /sát thủ/i.test(stLbl),
           dead: false
         };
       }
       if (act === 'cheDo') {
+        var target = String(arg.m || arg.mode || 'farm');
+        var liveCur = (window.__VLM_GAME_STATE__ && typeof window.__VLM_GAME_STATE__.getLive === 'function')
+          ? window.__VLM_GAME_STATE__.getLive()
+          : null;
+        var curDom = (liveCur && liveCur.mode) || readDomModeFallback();
+        if (curDom && curDom === target) {
+          return { ok: true, m: target, mode: target };
+        }
         return await v622StealthRun(async function () {
-        var target = String(arg.mode || 'farm');
         var mswBtn = document.getElementById('mswBtn');
         var mswMenu = document.getElementById('mswMenu');
         if (mswBtn && mswMenu) {
           if (mswMenu.classList.contains('hidden')) { mswBtn.click(); await sleep(180); }
           var btn = mswMenu.querySelector('button[data-msw="' + target + '"]');
-          if (btn) { btn.click(); await sleep(200); return { ok: true, mode: target }; }
+          if (btn) { btn.click(); await sleep(200); return { ok: true, m: target, mode: target }; }
         }
         return { ok: false, why: 'no_msw_btn' };
         });
@@ -2484,7 +2540,7 @@ class GameAutoPilot(
     var st = (A.st && Date.now() - A.stT < 30000) ? A.st : {};
     var curMode = st.mode || domMode || (A.info && A.info.mode) || 'farm';
     var lvl = (typeof st.lvl === 'number' && st.lvl > 0) ? st.lvl : ((A.info && A.info.lvl) || 100);
-    var dtObj = (st.dt && typeof st.dt === 'object') ? st.dt : ((A.info && A.info.dt) || { today: 0, max: 200, con: 200, du: false });
+    var dtObj = (st.dt && typeof st.dt === 'object') ? st.dt : ((A.info && A.info.dt) || { today: 0, max: 140, con: 140, du: false });
     return {
       ok: true,
       _fallback: true,
@@ -7333,7 +7389,7 @@ class GameAutoPilot(
     }
     var stFresh = !!(A.st && (now - A.stT < 20000));
     var dtRemZero = (typeof t.con === 'number' && t.con <= 0);
-    var dtDoneByApi = !!(t.du || dtRemZero || (dtToday >= ((t.max | 0) > 0 ? (t.max | 0) : 200) && ((I.ldt | 0) <= 0 || dtRemZero)));
+    var dtDoneByApi = !!(t.du || dtRemZero || (dtToday >= ((t.max | 0) > 0 ? (t.max | 0) : 140) && ((I.ldt | 0) <= 0 || dtRemZero)));
     if (dtToday !== A.dtLastToday || (I.ldt | 0) > (A.dtLastLdt | 0)) {
       delete A.cool.dt_stall_skip;
       A.dtQuestSince = 0;
@@ -7671,7 +7727,7 @@ class GameAutoPilot(
     //    (2) Phó Bản -> 'dg'
     //    (3) Ưu tiên hành động khi hết lượt -> 'farm' (+ Chọn map) hoặc 'tower' (Xa em ra / Bình thường)
     var justSaved = !!(A.saveGraceUntil && now < A.saveGraceUntil);
-    var dtMax = (t.max | 0) > 0 ? (t.max | 0) : 200;
+    var dtMax = (t.max | 0) > 0 ? (t.max | 0) : 140;
     var hasDtInfo = !!(I && I.ok && !I._fallback && I.dt);
     var dtCon = hasDtInfo && A.cfg.dt && lv >= 20 && !dtDoneByApi && !dtStalled30m &&
       ((t.today | 0) < dtMax || ((I.ldt | 0) > 0 && (t.con | 0) > 0));
@@ -7694,11 +7750,11 @@ class GameAutoPilot(
     } else {
       A.stIdleSince = 0;
     }
-    var stCon = A.cfg.st && lv >= 20 && (I.lb | 0) > 0 && !stXong();
+    var stCon = (A.cfg.doAssassinBoat !== false) && A.cfg.st && lv >= 20 && (I.lb | 0) > 0 && !stXong();
 
     var onBoatNow = !!(stFresh && A.st.noi === 'thuyen');
     var pldSkipped = !!(A.cool.pld_skip && now < A.cool.pld_skip);
-    var pldRawCon = !!(onBoatNow || (I.pldCon > 0));
+    var pldRawCon = (A.cfg.doAssassinBoat !== false) && !!(onBoatNow || (I.pldCon > 0));
     if (mode === 'quest' && !dtCon && !stCon && pldRawCon && !pldSkipped && !onBoatNow && !I.sat && !I.dg && !I.dead) {
       if (!A.pldIdleSince) A.pldIdleSince = now;
       else if (now - A.pldIdleSince > 45000) {
@@ -7986,7 +8042,7 @@ class GameAutoPilot(
 
     if (A.cfg.dt && lv >= 20) {
       var t = (I && I.dt) || {};
-      var dtMax = (t.max | 0) > 0 ? (t.max | 0) : 200;
+      var dtMax = (t.max | 0) > 0 ? (t.max | 0) : 140;
       var dtCon = !!(I && I.ok && I.dt) && !t.du && ((t.today | 0) < dtMax || (((I.ldt | 0) > 0) && ((t.con | 0) > 0)));
       if (dtCon) acts.push('DaTau(' + (t.today | 0) + '/' + dtMax + ')');
       else if (I && I.ok && I.dt) done.push('DaTau');
@@ -8069,46 +8125,58 @@ class GameAutoPilot(
 
     var ingame = hasRecentSt || hasHudDom;
     if (ingame && A.cfg.wb && !A.busy && Date.now() >= (A._wbNextMs || 0)) {
-      A._wbNextMs = Date.now() + 300000;
-      A.busy = true;
-      var wbCss = document.getElementById('__vlm_wb_stealth');
-      if (!wbCss && document.head) {
-        wbCss = document.createElement('style');
-        wbCss.id = '__vlm_wb_stealth';
-        wbCss.textContent = '#modal { opacity: 0 !important; pointer-events: none !important; }';
-        document.head.appendChild(wbCss);
+      var liveWb = (window.__VLM_GAME_STATE__ && typeof window.__VLM_GAME_STATE__.getLive === 'function')
+        ? window.__VLM_GAME_STATE__.getLive()
+        : null;
+      var wbHasWork = true;
+      if (liveWb && liveWb.wb) {
+        var wbCap = liveWb.wbMax || 3;
+        wbHasWork = (((liveWb.lvl >= 20 || liveWb.reborn > 0) && liveWb.wb.tries < wbCap) || !!(liveWb.wb.rank && !liveWb.wb.claimed));
       }
-      try {
-        var actBtn = document.getElementById('actBtn');
-        if (actBtn) {
-          actBtn.click();
-          await new Promise(function(r) { setTimeout(r, 450); });
-          var wbTab = document.querySelector('#actTabs button[data-a="wb"]');
-          if (wbTab) {
-            wbTab.click();
-            await new Promise(function(r) { setTimeout(r, 450); });
-            var wbClaim = document.getElementById('wbClaim');
-            if (wbClaim && !wbClaim.disabled) {
-              wbClaim.click();
-              note('Boss tuan: da nhan ruong tuan');
-              await new Promise(function(r) { setTimeout(r, 350); });
-            }
-            var wbGo = document.getElementById('wbGo');
-            if (wbGo && !wbGo.disabled) {
-              wbGo.click();
-              note('Boss tuan: dang vao khieu chien');
-              A._wbNextMs = Date.now() + 90000;
-              try { var sW2 = document.getElementById('__vlm_wb_stealth'); if (sW2) sW2.remove(); } catch (eR2) {}
-              A.busy = false;
-              return;
-            }
-          }
-          var mClose = document.getElementById('mClose');
-          if (mClose) mClose.click();
+      if (!wbHasWork) {
+        A._wbNextMs = Date.now() + 600000;
+      } else {
+        A._wbNextMs = Date.now() + 300000;
+        A.busy = true;
+        var wbCss = document.getElementById('__vlm_wb_stealth');
+        if (!wbCss && document.head) {
+          wbCss = document.createElement('style');
+          wbCss.id = '__vlm_wb_stealth';
+          wbCss.textContent = '#modal { opacity: 0 !important; pointer-events: none !important; }';
+          document.head.appendChild(wbCss);
         }
-      } catch (eWb) {}
-      finally { try { var sW = document.getElementById('__vlm_wb_stealth'); if (sW) sW.remove(); } catch (eR) {} }
-      A.busy = false;
+        try {
+          var actBtn = document.getElementById('actBtn');
+          if (actBtn) {
+            actBtn.click();
+            await new Promise(function(r) { setTimeout(r, 450); });
+            var wbTab = document.querySelector('#actTabs button[data-a="wb"]');
+            if (wbTab) {
+              wbTab.click();
+              await new Promise(function(r) { setTimeout(r, 450); });
+              var wbClaim = document.getElementById('wbClaim');
+              if (wbClaim && !wbClaim.disabled) {
+                wbClaim.click();
+                note('Boss tuan: da nhan ruong tuan');
+                await new Promise(function(r) { setTimeout(r, 350); });
+              }
+              var wbGo = document.getElementById('wbGo');
+              if (wbGo && !wbGo.disabled) {
+                wbGo.click();
+                note('Boss tuan: dang vao khieu chien');
+                A._wbNextMs = Date.now() + 90000;
+                try { var sW2 = document.getElementById('__vlm_wb_stealth'); if (sW2) sW2.remove(); } catch (eR2) {}
+                A.busy = false;
+                return;
+              }
+            }
+            var mClose = document.getElementById('mClose');
+            if (mClose) mClose.click();
+          }
+        } catch (eWb) {}
+        finally { try { var sW = document.getElementById('__vlm_wb_stealth'); if (sW) sW.remove(); } catch (eR) {} }
+        A.busy = false;
+      }
     }
     if (ingame) {
       await closeStaleModalIfNeeded();
@@ -8206,8 +8274,8 @@ class GameAutoPilot(
         var lvA = (Iafter.lvl | 0) > 0 ? (Iafter.lvl | 0) : 100;
         var dtRemZeroA = (typeof dtA.con === 'number' && dtA.con <= 0);
         var dtSkipA = !!(A.cool.dt_stall_skip && Date.now() < A.cool.dt_stall_skip);
-        var dtDoneA = dtSkipA || dtRemZeroA || !(A.cfg.dt && lvA >= 20 && !dtA.du && !Iafter._fallback && ((dtA.today | 0) < ((dtA.max | 0) > 0 ? (dtA.max | 0) : 200) || ((Iafter.ldt | 0) > 0 && (dtA.con | 0) > 0)));
-        var stDoneA = stXong() || !(A.cfg.st && lvA >= 20 && (Iafter.lb | 0) > 0);
+        var dtDoneA = dtSkipA || dtRemZeroA || !(A.cfg.dt && lvA >= 20 && !dtA.du && !Iafter._fallback && ((dtA.today | 0) < ((dtA.max | 0) > 0 ? (dtA.max | 0) : 140) || ((Iafter.ldt | 0) > 0 && (dtA.con | 0) > 0)));
+        var stDoneA = stXong() || !((A.cfg.doAssassinBoat !== false) && A.cfg.st && lvA >= 20 && (Iafter.lb | 0) > 0);
         var pbDoneA = !(A.cfg.pb && !pbXong());
         var tbkDoneA = !(A.cfg.tbk && !tbkXong() && !(A.cool.tbk_skip_err && Date.now() < A.cool.tbk_skip_err));
         var curM = readDomModeFallback() || Iafter.mode || 'farm';
@@ -9916,7 +9984,218 @@ class GameAutoPilot(
     tick().catch(function () {});
     window.__vlmTickTimer = setInterval(function () { tick().catch(function () {}); }, 15000);
   }, __tabPhaseMs);
+  function computeNextChristmasDelayMs(s, cfg, slot) {
+    var now = Number(s.serverNow) || Date.now();
+    var candidates = [];
+    if (Number.isSafeInteger(s.nextDayAt) && s.nextDayAt > now) {
+      candidates.push(s.nextDayAt + 10000);
+    }
+    if (cfg.evChristmasEscort && s.run && s.run.slot === slot && Number.isSafeInteger(s.run.ready_at)) {
+      candidates.push(s.run.ready_at + 3000);
+    }
+    if (cfg.evChristmasBoss && s.boss) {
+      var round = s.boss.round;
+      if (round && round.phase === 'upcoming' && Number.isSafeInteger(round.startsAt)) {
+        candidates.push(round.startsAt + 3000);
+      }
+      if (round && round.phase === 'active' && !s.boss.escortedToday && s.run && s.run.slot === slot && Number.isSafeInteger(s.run.ready_at)) {
+        candidates.push(s.run.ready_at + 3000);
+      }
+      var entries = s.boss.entries || [];
+      for (var bi = 0; bi < entries.length; bi++) {
+        var entry = entries[bi];
+        if (!entry || entry.claimed || entry.slot !== slot || entry.phase === 'escaped') continue;
+        if (entry.readyAt > now) {
+          candidates.push(entry.readyAt + 5000);
+        } else if (entry.defeatedAt === null && round && round.id === entry.id && round.phase === 'active') {
+          candidates.push(now + 60000);
+        }
+      }
+    }
+    var future = candidates.filter(function (t) { return isFinite(t) && t > now; });
+    var baseDelay = future.length ? Math.min.apply(null, future) - now : 15 * 60000;
+    var clamped = Math.min(30 * 60000, Math.max(15000, baseDelay));
+    var jitter = ((TAB | 0) * 900) + Math.floor(Math.random() * 2500);
+    return clamped + jitter;
+  }
+
+  async function checkChristmasEvent() {
+    var cfg = A.cfg;
+    if (!(cfg.evChristmasCheckIn || cfg.evChristmasEscort || cfg.evChristmasBoss || cfg.evChristmasTree)) return;
+    if (A.christmasBusy || window.__vlmExitingGame || !isV622InGame()) return;
+    var nowWall = Date.now();
+    if (nowWall < (A.christmasNextCheckAt || 0)) return;
+    var bridge = window.__VLM_CHRISTMAS__;
+    if (!bridge || typeof bridge.getContext !== 'function') return;
+    var ctx = bridge.getContext();
+    if (!ctx.ok || ctx.panelOpen || ctx.rewardBusy) {
+      A.christmasNextCheckAt = nowWall + 15000;
+      return;
+    }
+    A.christmasBusy = true;
+    try {
+      if (ctx.hasPending) {
+        if (ctx.pendingSlot === ctx.slot && nowWall - (A.christmasLastPendingRetryAt || 0) >= 30000) {
+          A.christmasLastPendingRetryAt = nowWall;
+          var retryRes = await bridge.runAction(null, 'christmas-2026', true);
+          if (retryRes && retryRes.ok) {
+            note('EV Noel: da xac nhan giao dich cho');
+            A.christmasNextCheckAt = Date.now() + 2500;
+            return;
+          }
+        }
+        A.christmasNextCheckAt = Date.now() + 30000;
+        return;
+      }
+      var res = await bridge.fetchState();
+      if (!res || !res.ok || !res.state) {
+        A.christmasNextCheckAt = Date.now() + 60000;
+        return;
+      }
+      var s = res.state;
+      var slot = res.slot;
+      var sNow = Number(s.serverNow) || Date.now();
+      var enabled = s.phase === 'active';
+      var canRedeem = (enabled || s.phase === 'redeem') && (!s.redeemUntil || sNow < s.redeemUntil);
+      if (s.phase === 'closed' || s.phase === 'draft' || s.phase === 'paused') {
+        A.christmasNextCheckAt = Date.now() + 30 * 60000;
+        return;
+      }
+      if (cfg.evChristmasCheckIn) {
+        if (enabled && !s.daily.checked_in && s.wallet.attendance < 14) {
+          var a1 = await bridge.runAction({ action: 'check-in' }, s.seasonId, false);
+          if (a1 && a1.ok) {
+            note('EV Noel: Diem danh +10 Chuong');
+            A.christmasNextCheckAt = Date.now() + 2500;
+            return;
+          }
+        }
+        if (canRedeem && Array.isArray(s.milestones)) {
+          var ms = s.milestones.find(function (e) { return e && !e.claimed && s.wallet.attendance >= e.days; });
+          if (ms) {
+            var aMs = await bridge.runAction({ action: 'milestone', days: ms.days }, s.seasonId, false);
+            if (aMs && aMs.ok) {
+              note('EV Noel: Nhan moc ' + ms.days + ' ngay (Thu)');
+              A.christmasNextCheckAt = Date.now() + 2500;
+              return;
+            }
+          }
+        }
+      }
+      if (cfg.evChristmasTree && canRedeem && s.tree && Array.isArray(s.tree.milestones) && s.tree.contributed >= s.tree.minimum) {
+        var tm = s.tree.milestones.find(function (e) { return e && !e.claimed && s.tree.total >= e.threshold; });
+        if (tm) {
+          var aTr = await bridge.runAction({ action: 'tree-claim', reward: tm.key }, s.seasonId, false);
+          if (aTr && aTr.ok) {
+            note('EV Noel: Nhan qua Cay Thong (' + (tm.name || tm.key) + ')');
+            A.christmasNextCheckAt = Date.now() + 2500;
+            return;
+          }
+        }
+      }
+      if (cfg.evChristmasEscort) {
+        if (s.run && s.run.slot === slot && sNow >= s.run.ready_at && canRedeem) {
+          var aCl = await bridge.runAction({ action: 'claim', runId: s.run.id }, s.seasonId, false);
+          if (aCl && aCl.ok) {
+            note('EV Noel: Nhan 20 Chuong Ho tong');
+            A.christmasNextCheckAt = Date.now() + 2500;
+            return;
+          }
+        }
+        if (!s.run && enabled && s.daily.runs < 3 && s.wallet.runs_started < 42) {
+          var aSt = await bridge.runAction({ action: 'start' }, s.seasonId, false);
+          if (aSt && aSt.ok) {
+            note('EV Noel: Bat dau Ho tong (' + (s.daily.runs + 1) + '/3)');
+            A.christmasNextCheckAt = Date.now() + 2500;
+            return;
+          }
+        }
+      }
+      if (cfg.evChristmasBoss && s.boss) {
+        var boss = s.boss;
+        var round = boss.round;
+        if (enabled && round && round.phase === 'active' && boss.escortedToday &&
+            sNow + boss.waitMs <= round.endsAt &&
+            !(boss.entries || []).some(function (e) { return e && e.id === round.id; })) {
+          var aBj = await bridge.runAction({ action: 'boss-join', runId: round.id }, s.seasonId, false);
+          if (aBj && aBj.ok) {
+            note('EV Noel: Tham chien Boss Tuyet Ma (5p)');
+            A.christmasNextCheckAt = Date.now() + 2500;
+            return;
+          }
+        }
+        if (canRedeem && Array.isArray(boss.entries)) {
+          var claimable = boss.entries.find(function (e) {
+            return e && !e.claimed && e.slot === slot && e.readyAt <= sNow && e.defeatedAt !== null;
+          });
+          if (claimable) {
+            var aBc = await bridge.runAction({ action: 'boss-claim', runId: claimable.id }, s.seasonId, false);
+            if (aBc && aBc.ok) {
+              note('EV Noel: Nhan qua Boss Tuyet Ma (Thu)');
+              A.christmasNextCheckAt = Date.now() + 2500;
+              return;
+            }
+          }
+        }
+      }
+      A.christmasNextCheckAt = Date.now() + computeNextChristmasDelayMs(s, cfg, slot);
+    } catch (eXmas) {
+    } finally {
+      A.christmasBusy = false;
+    }
+  }
+
+  async function checkRewardsAuto() {
+    if (!A.cfg.autoRewards || A.rewardsBusy || window.__vlmExitingGame || !isV622InGame()) return;
+    var nowWall = Date.now();
+    if (nowWall < (A.rewardsNextAt || 0)) return;
+    var bridge = window.__VLM_EXTRAS__;
+    if (!bridge || typeof bridge.getRewardInfo !== 'function') return;
+    if (bridge.busy() || isUserControlling(4000)) {
+      A.rewardsNextAt = nowWall + 15000;
+      return;
+    }
+    A.rewardsBusy = true;
+    try {
+      var infoRes = await bridge.getRewardInfo();
+      if (!infoRes || !infoRes.ok) {
+        A.rewardsNextAt = Date.now() + 5 * 60000;
+        return;
+      }
+      if (infoRes.dhbOpenable) {
+        var r1 = await bridge.openWallet('dhb');
+        if (r1 && r1.ok) {
+          note('Phan thuong: Mo toi da Dai Hong Bao');
+          A.rewardsNextAt = Date.now() + 4000;
+          return;
+        }
+      }
+      if (infoRes.hbOpenable) {
+        var r2 = await bridge.openWallet('hb');
+        if (r2 && r2.ok) {
+          note('Phan thuong: Mo toi da Hong Bao');
+          A.rewardsNextAt = Date.now() + 4000;
+          return;
+        }
+      }
+      if (infoRes.achReady > 0) {
+        var r3 = await bridge.claimAchievements();
+        if (r3 && r3.ok) {
+          note('Phan thuong: Nhan Thanh tuu (' + infoRes.achReady + ')');
+          A.rewardsNextAt = Date.now() + 4000;
+          return;
+        }
+      }
+      A.rewardsNextAt = Date.now() + 30 * 60000;
+    } catch (eRw) {
+    } finally {
+      A.rewardsBusy = false;
+    }
+  }
+
   window.__vlmAssistTimer = setInterval(function () {
+    checkChristmasEvent().catch(function () {});
+    checkRewardsAuto().catch(function () {});
     if (!A.cfg.on) return;
     if (A.cfg.antiLagCorner) {
       checkAntiLagCorner().catch(function () {});

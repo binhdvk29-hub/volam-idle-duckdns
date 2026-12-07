@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -31,9 +32,15 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -70,8 +77,50 @@ fun SidebarView(
     onTogglePcMode: () -> Unit = {},
     onSyncSellExcess: () -> Unit = {},
     onExportBackup: () -> Unit = {},
-    onImportBackup: () -> Unit = {}
+    onImportBackup: () -> Unit = {},
+    onClearWebCache: () -> Unit = {}
 ) {
+    var confirmClearWebCache by remember { mutableStateOf(false) }
+
+    if (confirmClearWebCache) {
+        AlertDialog(
+            onDismissRequest = { confirmClearWebCache = false },
+            containerColor = Color(0xD9121B17),
+            title = {
+                Text(
+                    text = "Xoá lịch sử web & Cache?",
+                    color = Color(0xFFF2D18C),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    text = "Toàn bộ bộ nhớ đệm (Cache) và lịch sử duyệt web của tất cả tab sẽ bị xoá. " +
+                        "Tài khoản đã lưu và phiên đăng nhập vẫn được giữ nguyên.",
+                    color = Color(0xFFCBD5E1),
+                    fontSize = 11.sp
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmClearWebCache = false
+                        onClearWebCache()
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFF34D399)),
+                    modifier = Modifier.testTag("sidebar_clear_cache_confirm")
+                ) {
+                    Text("Xoá Cache", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClearWebCache = false }) {
+                    Text("Hủy", fontSize = 11.sp)
+                }
+            }
+        )
+    }
     Surface(
         modifier = modifier
             .fillMaxHeight()
@@ -372,6 +421,27 @@ fun SidebarView(
                         maxLines = 1
                     )
                 }
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            OutlinedButton(
+                onClick = { confirmClearWebCache = true },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(34.dp)
+                    .testTag("sidebar_clear_web_cache_button"),
+                border = BorderStroke(1.dp, Color(0xFF6B552E)),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFF2D18C)),
+                shape = RoundedCornerShape(6.dp),
+                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+            ) {
+                Text(
+                    text = "🧹 Xoá lịch sử web & Cache",
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1
+                )
             }
 
             Spacer(modifier = Modifier.height(12.dp))

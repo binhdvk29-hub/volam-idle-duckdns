@@ -169,6 +169,8 @@ class GameTabManager(
     private val lastMainFrameError = arrayOfNulls<Int>(TabLimits.SLOT_COUNT)
     private val retryRunnables = arrayOfNulls<Runnable>(TabLimits.SLOT_COUNT)
     private val recoveryRunnables = arrayOfNulls<Runnable>(TabLimits.SLOT_COUNT)
+    private val gracefulStopRunnables = arrayOfNulls<Runnable>(TabLimits.SLOT_COUNT)
+    private val tabGracefulStopping = BooleanArray(TabLimits.SLOT_COUNT) { false }
     private val slotAttachers = arrayOfNulls<(WebView) -> Unit>(TabLimits.SLOT_COUNT)
 
     @Volatile
@@ -537,7 +539,13 @@ class GameTabManager(
                 super.onPageStarted(view, url, favicon)
                 lastMainFrameError[tabIndex] = null
                 lastScanHeartbeatMs[tabIndex] = System.currentTimeMillis()
+                if (tabGracefulStopping[tabIndex] && url != null && url != "about:blank") {
+                    finalizeStopTab(tabIndex, pauseTimers = false, statusMsg = "Đã dừng (Đã đồng bộ)")
+                    return
+                }
                 if (url != null && url != "about:blank") {
+                    val dprCap = if (tabCount <= 1) "1.25" else "1.0"
+                    view?.evaluateJavascript("window.__VLM_DPR_CAP__ = $dprCap;", null)
                     view?.evaluateJavascript(buildPatchFlagsScriptForTab(tabIndex), null)
                 }
                 if (url != "about:blank" && isTabActive[tabIndex]) {
@@ -554,6 +562,8 @@ class GameTabManager(
                     GameScriptInjector.buildFpsLimiterScript(fps, DeviceProfiler.isEmulator),
                     null
                 )
+                val dprCap = if (tabCount <= 1) "1.25" else "1.0"
+                view?.evaluateJavascript("window.__VLM_DPR_CAP__ = $dprCap;", null)
                 view?.evaluateJavascript("window.__isAppInBackground = $hiddenOrBg;", null)
                 view?.evaluateJavascript("window.__isSleepMode = $isSleepModeActive;", null)
                 view?.evaluateJavascript(buildPatchFlagsScriptForTab(tabIndex), null)
@@ -693,6 +703,7 @@ class GameTabManager(
                 if (i >= tabCount) break
                 recoveryRunnables[i]?.let { mainHandler.removeCallbacks(it) }
                 recoveryRunnables[i] = null
+                cancelGracefulStop(i)
                 recoveryBlocked[i] = false
                 isTabActive[i] = true
                 lastLoginStepAtMs[i] = 0L
@@ -731,6 +742,7 @@ class GameTabManager(
         if (tabIndex !in 0 until tabCount) return
         recoveryRunnables[tabIndex]?.let { mainHandler.removeCallbacks(it) }
         recoveryRunnables[tabIndex] = null
+        cancelGracefulStop(tabIndex)
         recoveryBlocked[tabIndex] = false
         recoveryHistory[tabIndex].clear()
 
@@ -889,6 +901,64 @@ class GameTabManager(
     internal fun hasPendingRecovery(tabIndex: Int): Boolean =
         tabIndex in recoveryRunnables.indices && recoveryRunnables[tabIndex] != null
 
+    private fun cancelGracefulStop(tabIndex: Int) {
+        if (tabIndex !in webViews.indices) return
+        tabGracefulStopping[tabIndex] = false
+        gracefulStopRunnables[tabIndex]?.let { mainHandler.removeCallbacks(it) }
+        gracefulStopRunnables[tabIndex] = null
+    }
+
+    private fun finalizeStopTab(
+        tabIndex: Int,
+        pauseTimers: Boolean,
+        statusMsg: String = "Đã dừng (Offline)"
+    ) {
+        if (tabIndex !in webViews.indices) return
+        cancelGracefulStop(tabIndex)
+        if (isTabActive[tabIndex]) return
+        val wv = webViews[tabIndex]
+        if (wv != null) {
+            try {
+                wv.stopLoading()
+                wv.loadUrl("about:blank")
+                if (pauseTimers) wv.pauseTimers()
+                wv.clearCache(false)
+                applyRendererPriority(tabIndex, wv)
+            } catch (_: Exception) {}
+        }
+        setTabState(tabIndex, TabLifecycleState.OFFLINE)
+        updateStatus(tabIndex, statusMsg)
+        autoPilot.onTabRemoved(tabIndex)
+    }
+
+    private fun beginGracefulStopTab(tabIndex: Int, pauseTimers: Boolean) {
+        if (tabIndex !in webViews.indices) return
+        val wv = webViews[tabIndex]
+        val curUrl = wv?.url
+        if (wv == null || curUrl.isNullOrBlank() || curUrl == "about:blank" || !curUrl.startsWith("http")) {
+            finalizeStopTab(tabIndex, pauseTimers, "Đã dừng (Offline)")
+            return
+        }
+        cancelGracefulStop(tabIndex)
+        tabGracefulStopping[tabIndex] = true
+        updateStatus(tabIndex, "Đang đồng bộ & thoát game...")
+        val fallback = Runnable {
+            if (!isTabActive[tabIndex]) {
+                finalizeStopTab(tabIndex, pauseTimers, "Đã dừng (Offline)")
+            }
+        }
+        gracefulStopRunnables[tabIndex] = fallback
+        mainHandler.postDelayed(fallback, 6_500L)
+        wv.evaluateJavascript(GameScriptInjector.buildGracefulExitGameScript()) { raw ->
+            if (!isTabActive[tabIndex] && tabGracefulStopping[tabIndex]) {
+                val r = raw?.trim('"', ' ') ?: ""
+                if (r != "TRIGGERED" && r != "ALREADY_EXITING") {
+                    finalizeStopTab(tabIndex, pauseTimers, "Đã dừng (Offline)")
+                }
+            }
+        }
+    }
+
     fun stopAll() {
         _isSystemRunning.value = false
         for (i in webViews.indices) {
@@ -901,19 +971,7 @@ class GameTabManager(
         mainHandler.post {
             for (i in 0 until tabCount) {
                 isTabActive[i] = false
-                val wv = webViews[i]
-                if (wv != null) {
-                    try {
-                        wv.stopLoading()
-                        wv.loadUrl("about:blank")
-                        wv.pauseTimers()
-                        wv.clearCache(false)
-                        applyRendererPriority(i, wv)
-                    } catch (_: Exception) {}
-                }
-                setTabState(i, TabLifecycleState.OFFLINE)
-                updateStatus(i, "Đã dừng (Offline)")
-                autoPilot.onTabRemoved(i)
+                beginGracefulStopTab(i, pauseTimers = true)
             }
             runCatching { CookieManager.getInstance().flush() }
         }
@@ -927,18 +985,53 @@ class GameTabManager(
         recoveryRunnables[tabIndex]?.let { mainHandler.removeCallbacks(it) }
         recoveryRunnables[tabIndex] = null
         mainHandler.post {
-            val wv = webViews[tabIndex]
-            if (wv != null) {
-                try {
-                    wv.stopLoading()
-                    wv.loadUrl("about:blank")
-                    wv.clearCache(false)
-                    applyRendererPriority(tabIndex, wv)
-                } catch (_: Exception) {}
+            beginGracefulStopTab(tabIndex, pauseTimers = false)
+        }
+    }
+
+    fun clearWebCacheAndHistory() {
+        synchronized(patchedGameJsLock) {
+            patchedGameJsCache.clear()
+        }
+        mainHandler.post {
+            for (i in webViews.indices) {
+                val wv = webViews[i] ?: continue
+                runCatching {
+                    wv.clearCache(true)
+                    wv.clearHistory()
+                    wv.clearFormData()
+                }
             }
-            setTabState(tabIndex, TabLifecycleState.OFFLINE)
-            updateStatus(tabIndex, "Đã dừng (Offline)")
-            autoPilot.onTabRemoved(tabIndex)
+        }
+        coroutineScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val cacheNames = setOf(
+                "Cache", "Code Cache", "GPUCache", "GrShaderCache",
+                "ShaderCache", "CacheStorage", "DawnCache", "DawnWebGPUCache"
+            )
+            fun purgeCacheSubdirs(dir: java.io.File?) {
+                if (dir == null || !dir.exists() || !dir.isDirectory) return
+                val children = dir.listFiles() ?: return
+                for (child in children) {
+                    if (child.name in cacheNames) {
+                        runCatching { child.deleteRecursively() }
+                    } else if (child.isDirectory && child.name != "Local Storage" && child.name != "IndexedDB") {
+                        purgeCacheSubdirs(child)
+                    }
+                }
+            }
+            runCatching {
+                context.cacheDir?.listFiles()?.forEach { child ->
+                    runCatching { child.deleteRecursively() }
+                }
+            }
+            val dataRoot = context.filesDir?.parentFile
+            if (dataRoot != null && dataRoot.exists()) {
+                dataRoot.listFiles()?.forEach { child ->
+                    if (child.isDirectory && child.name.startsWith("app_webview")) {
+                        purgeCacheSubdirs(child)
+                    }
+                }
+            }
         }
     }
 
@@ -1375,7 +1468,31 @@ class GameTabManager(
                             nextId: 910000
                         };
                     }
+                    var prevOn = !!S.on;
                     S.on = !!ulOn;
+
+                    var syncCompactFullscreen = function(targetOn) {
+                        try {
+                            var compactBtn = document.getElementById('compactBtn');
+                            var hero = document.getElementById('heroName');
+                            if (!compactBtn || !document.body || !hero || !hero.textContent.trim()) return;
+                            var isCompact = document.body.classList.contains('compact');
+                            if (targetOn && !isCompact) {
+                                compactBtn.click();
+                                var md = document.getElementById('modal');
+                                if (md && !md.classList.contains('hidden')) {
+                                    var mc = document.getElementById('mClose');
+                                    if (mc) mc.click(); else md.classList.add('hidden');
+                                }
+                                var zl = document.getElementById('u20zl');
+                                if (zl) zl.classList.add('hidden');
+                                var mm = document.getElementById('mswMenu');
+                                if (mm) mm.classList.add('hidden');
+                            } else if (!targetOn && prevOn && isCompact) {
+                                compactBtn.click();
+                            }
+                        } catch (eC) {}
+                    };
 
                     var root = document.documentElement;
                     var ensureCss = function() {
@@ -1465,10 +1582,12 @@ class GameTabManager(
                             }
 
                             if (orbitBusy || userAwake || modalOpen) {
+                                window.__VLM_SKIP_DRAW__ = false;
                                 try { if (root && !root.classList.contains('__vlm-ul-awake')) root.classList.add('__vlm-ul-awake'); } catch (eAw1) {}
                                 st.lastRafAt = now;
                                 return S.origRaf(cb);
                             }
+                            window.__VLM_SKIP_DRAW__ = true;
                             try { if (root && root.classList.contains('__vlm-ul-awake')) root.classList.remove('__vlm-ul-awake'); } catch (eAw2) {}
 
                             var wait = 500 - (now - (st.lastRafAt || 0));
@@ -1638,6 +1757,7 @@ class GameTabManager(
 
                     if (S.on) {
                         ensureCss();
+                        syncCompactFullscreen(true);
                         if (root) {
                             root.classList.add('__vlm-ul-on');
                             root.classList.remove('__vlm-ul-awake');
@@ -1651,6 +1771,8 @@ class GameTabManager(
                             S.syncTimer = setTimeout(trySyncGameLowSpec, 4200);
                         }
                     } else {
+                        window.__VLM_SKIP_DRAW__ = false;
+                        syncCompactFullscreen(false);
                         if (S.pruneTimer) { clearInterval(S.pruneTimer); S.pruneTimer = 0; }
                         if (S.syncTimer) { clearTimeout(S.syncTimer); S.syncTimer = 0; }
                         if (S.wakeTimer) { clearTimeout(S.wakeTimer); S.wakeTimer = 0; }

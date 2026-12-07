@@ -320,6 +320,7 @@ fun MainScreen(
                                 onSyncSellExcess = { viewModel.syncSellExcessItems() },
                                 onExportBackup = { viewModel.exportAccountsBackup() },
                                 onImportBackup = { viewModel.importAccountsBackup() },
+                                onClearWebCache = { viewModel.clearWebCacheAndHistory() },
                                 modifier = Modifier
                                     .fillMaxHeight()
                                     .width(320.dp)
@@ -357,6 +358,7 @@ fun MainScreen(
                                 onSyncSellExcess = { viewModel.syncSellExcessItems() },
                                 onExportBackup = { viewModel.exportAccountsBackup() },
                                 onImportBackup = { viewModel.importAccountsBackup() },
+                                onClearWebCache = { viewModel.clearWebCacheAndHistory() },
                                 modifier = Modifier
                                     .width(265.dp)
                                     .windowInsetsPadding(
@@ -490,6 +492,7 @@ fun MainScreen(
                     accountConfig = account,
                     onSave = { updated -> viewModel.saveEditingAccount(updated) },
                     onDelete = { deleted -> viewModel.deleteAccount(deleted.tabIndex) },
+                    onClearWebCache = { viewModel.clearWebCacheAndHistory() },
                     onDismiss = { viewModel.dismissAccountDialog() }
                 )
             }

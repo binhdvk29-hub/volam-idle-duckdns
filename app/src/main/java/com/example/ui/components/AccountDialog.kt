@@ -45,6 +45,7 @@ fun AccountDialog(
     accountConfig: AccountConfig,
     onSave: (AccountConfig) -> Unit,
     onDelete: (AccountConfig) -> Unit,
+    onClearWebCache: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     var username by remember { mutableStateOf(accountConfig.username) }
@@ -55,6 +56,50 @@ fun AccountDialog(
     var customUrlError by remember { mutableStateOf(false) }
 
     var confirmDelete by remember { mutableStateOf(false) }
+    var confirmClearCache by remember { mutableStateOf(false) }
+
+    if (confirmClearCache) {
+        AlertDialog(
+            onDismissRequest = { confirmClearCache = false },
+            containerColor = Color(0xD9121B17),
+            title = {
+                Text(
+                    text = "Xoá lịch sử web & Cache?",
+                    color = Color(0xFFF2D18C),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    text = "Toàn bộ bộ nhớ đệm (Cache) và lịch sử duyệt web của các tab sẽ được xoá " +
+                        "để giảm dung lượng & làm mới tài nguyên. Tài khoản đã lưu và phiên đăng nhập vẫn được giữ nguyên.",
+                    color = Color(0xFFCBD5E1),
+                    fontSize = 11.sp
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmClearCache = false
+                        onClearWebCache()
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFF34D399)),
+                    modifier = Modifier.testTag("account_clear_cache_confirm")
+                ) {
+                    Text("Xoá Cache", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { confirmClearCache = false }
+                ) {
+                    Text("Hủy", fontSize = 11.sp)
+                }
+            }
+        )
+        return
+    }
 
     if (confirmDelete) {
         AlertDialog(
@@ -257,7 +302,23 @@ fun AccountDialog(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(6.dp))
+
+                OutlinedButton(
+                    onClick = { confirmClearCache = true },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(34.dp)
+                        .testTag("account_clear_web_cache_button"),
+                    shape = RoundedCornerShape(6.dp),
+                    border = BorderStroke(1.dp, Color(0xFF6B552E)),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFF2D18C)),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                ) {
+                    Text("🧹 Xoá lịch sử web & Cache (giữ tài khoản)", fontSize = 10.5.sp)
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),

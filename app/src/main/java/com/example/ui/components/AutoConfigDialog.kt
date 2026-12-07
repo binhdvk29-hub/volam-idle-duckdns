@@ -529,6 +529,66 @@ AutoNumberRow(
                         testTag = "auto_num_knbGiu"
                     ) { knbGiuText = it }
 
+                    Spacer(modifier = Modifier.height(6.dp))
+                    HorizontalDivider(color = Color(0xFF7D6335))
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    Text(
+                        text = "🎄 Hoạt động EV: Giáng Sinh Giang Hồ (Tự động)",
+                        color = Color(0xFFF2D18C),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                    )
+                    AutoCheckRow(
+                        label = "Điểm danh (+ tự nhận mốc 3 / 5 / 7 ngày)",
+                        checked = draft.evChristmasCheckIn,
+                        testTag = "auto_check_evChristmasCheckIn"
+                    ) { draft = draft.copy(evChristmasCheckIn = it) }
+                    AutoCheckRow(
+                        label = "Hộ tống — Nhận Chuông (tự chạy & nhận 3 chuyến/ngày)",
+                        checked = draft.evChristmasEscort,
+                        testTag = "auto_check_evChristmasEscort"
+                    ) { draft = draft.copy(evChristmasEscort = it) }
+                    AutoCheckRow(
+                        label = "Boss Tuyết Ma (12h & 20h VN — tự tham chiến & nhận quà)",
+                        checked = draft.evChristmasBoss,
+                        testTag = "auto_check_evChristmasBoss"
+                    ) { draft = draft.copy(evChristmasBoss = it) }
+                    AutoCheckRow(
+                        label = "Cây Thông — tự nhận quà mốc đã mở (không tự góp Chuông)",
+                        checked = draft.evChristmasTree,
+                        testTag = "auto_check_evChristmasTree"
+                    ) { draft = draft.copy(evChristmasTree = it) }
+                    Text(
+                        text = "Chạy ngầm qua API sự kiện (không mở cửa sổ). Boss Tuyết Ma yêu cầu nhận thưởng ít nhất 1 chuyến Hộ tống trong ngày — nên bật kèm Hộ tống.",
+                        color = Color(0xFF94A3B8),
+                        fontSize = 8.5.sp,
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                    )
+
+                    Spacer(modifier = Modifier.height(6.dp))
+                    HorizontalDivider(color = Color(0xFF7D6335))
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    Text(
+                        text = "⚙️ Tự động nâng cao (Phần thưởng & Nhiệm vụ)",
+                        color = Color(0xFFF2D18C),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                    )
+                    AutoCheckRow(
+                        label = "Tự mở Hồng Bao / Đại Hồng Bao & nhận Thành tựu (30p/lần)",
+                        checked = draft.autoRewards,
+                        testTag = "auto_check_autoRewards"
+                    ) { draft = draft.copy(autoRewards = it) }
+                    AutoCheckRow(
+                        label = "Sau Dã Tẩu: đi nốt Sát Thủ (≤ 20 lệnh bài) & thuyền Phong Lăng Độ",
+                        checked = draft.doAssassinBoat,
+                        testTag = "auto_check_doAssassinBoat"
+                    ) { draft = draft.copy(doAssassinBoat = it) }
+
                     Spacer(modifier = Modifier.height(8.dp))
 
                     Surface(

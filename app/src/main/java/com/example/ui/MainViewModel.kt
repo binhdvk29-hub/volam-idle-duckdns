@@ -474,8 +474,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun openControlSheet(tabIndex: Int) {
         tabManager.markUiInteraction()
-        _controlSheetTabIndex.value = tabIndex.coerceIn(0, (tabManager.tabCountState.value - 1).coerceAtLeast(0))
+        val safeTab = tabIndex.coerceIn(0, (tabManager.tabCountState.value - 1).coerceAtLeast(0))
+        _selectedTabIndex.value = safeTab
+        _controlSheetTabIndex.value = safeTab
         _isControlSheetOpen.value = true
+    }
+
+    fun clearWebCacheAndHistory() {
+        tabManager.clearWebCacheAndHistory()
+        runCatching {
+            Toast.makeText(
+                getApplication(),
+                "🧹 Đã xoá lịch sử web & Cache (giữ nguyên tài khoản)",
+                Toast.LENGTH_LONG
+            ).show()
+        }
     }
 
     fun dismissControlSheet() {
