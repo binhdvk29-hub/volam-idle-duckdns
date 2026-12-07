@@ -91,6 +91,17 @@ object GameScriptInjector {
                                         sysBtn.click();
                                         logoutBtn = await waitForEl('#bLogout', 1500);
                                     }
+                                    if (!isVis(logoutBtn)) {
+                                        var fallbackIds = ['u20more', 'moreBtn', 'sysBtn', 'heThongBtn', 'btnSys'];
+                                        for (var fi = 0; fi < fallbackIds.length; fi++) {
+                                            var fb = document.getElementById(fallbackIds[fi]);
+                                            if (fb && isVis(fb)) {
+                                                fb.click();
+                                                logoutBtn = await waitForEl('#bLogout', 1000);
+                                                if (isVis(logoutBtn)) break;
+                                            }
+                                        }
+                                    }
                                 }
                                 if (isVis(logoutBtn)) logoutBtn.click();
                             }
@@ -724,8 +735,8 @@ window.__VLM_GAME_STATE__ = {
     const dtToday = o.dt && o.dt.today != null ? (Number(o.dt.today) || 0) : 0;
     const safe = function (fn, fallback) {
       try {
-        const v = fn();
-        return v === undefined ? fallback : v;
+        const res = fn();
+        return res === undefined ? fallback : res;
       } catch (_) {
         return fallback;
       }
@@ -755,11 +766,25 @@ window.__VLM_GAME_STATE__ = {
     const invCount = Array.isArray(o.inv) ? o.inv.length : 0;
     const invMax = safe(function () { return typeof INV_MAX === "number" ? INV_MAX : 0; }, 0);
     const pendingTx = safe(function () { return typeof localRewardPending === "function" && !!localRewardPending(); }, false);
+    const enemyCount = safe(function () {
+      return typeof _1 === "function"
+        ? _1().filter(function (e) { return e && !e.dead && e.hp > 0; }).length
+        : -1;
+    }, -1);
+    const posX = safe(function () {
+      return typeof v !== "undefined" && v && typeof v.x === "number" ? Math.round(v.x) : null;
+    }, null);
+    const posY = safe(function () {
+      return typeof v !== "undefined" && v && typeof v.y === "number" ? Math.round(v.y) : null;
+    }, null);
+    const totalKills = safe(function () { return Number(o.totalKills) || 0; }, 0);
+    const deadNow = Boolean(typeof l !== "undefined" && l && (l.deadT > 0 || l.trongThuong));
     return {
       mode: o.mode || "farm",
       zone: curZone,
       alt: curAlt,
       town: Boolean(typeof l !== "undefined" && l && l.town),
+      dead: deadNow,
       inDg: Boolean(typeof l !== "undefined" && l && l.dg),
       inTower: Boolean(typeof l !== "undefined" && l && l.tower),
       inSat: Boolean(typeof l !== "undefined" && l && l.sat),
@@ -776,7 +801,11 @@ window.__VLM_GAME_STATE__ = {
       invCount: invCount,
       invMax: invMax,
       pendingTx: pendingTx,
-      kps: Number(o.kps) || 0
+      kps: Number(o.kps) || 0,
+      enemyCount: enemyCount,
+      posX: posX,
+      posY: posY,
+      totalKills: totalKills
     };
   }
 };
@@ -1244,12 +1273,215 @@ var __vlmRestoreScrolls = function (saved) {
         """.trimIndent()
     }
 
+    fun buildDesyncWatchdogScript(tabIndex: Int): String {
+        return """
+        (function() {
+            try {
+                var tabIdx = $tabIndex;
+                var noAcc = function(str) {
+                    return String(str || '').toLowerCase().normalize('NFD')
+                        .replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd')
+                        .replace(/\s+/g, ' ').trim();
+                };
+                var isSyncWarningText = function(raw) {
+                    if (!raw || raw.length > 500) return false;
+                    var t = noAcc(raw);
+                    if (!t || t.length < 6) return false;
+                    if (t.indexOf('da dong bo') >= 0 || t.indexOf('dong bo thanh cong') >= 0 ||
+                        t.indexOf('dong bo xong') >= 0 || t.indexOf('dong bo auto') >= 0 ||
+                        t.indexOf('dong bo 00:05') >= 0 || t.indexOf('quet dong bo') >= 0 ||
+                        t.indexOf('dang dong bo & thoat') >= 0) {
+                        return false;
+                    }
+                    if (t.indexOf('chua dong bo') >= 0 || t.indexOf('khong dong bo') >= 0 ||
+                        t.indexOf('mat dong bo') >= 0 || t.indexOf('loi dong bo') >= 0 ||
+                        t.indexOf('chua the dong bo') >= 0 || t.indexOf('khong the dong bo') >= 0 ||
+                        (t.indexOf('du lieu chua') >= 0 && t.indexOf('dong bo') >= 0) ||
+                        (t.indexOf('dong bo du lieu') >= 0 && (t.indexOf('chua') >= 0 || t.indexOf('loi') >= 0 || t.indexOf('khong') >= 0 || t.indexOf('that bai') >= 0 || t.indexOf('cho') >= 0 || t.indexOf('thu lai') >= 0 || t.indexOf('tai lai') >= 0)) ||
+                        t.indexOf('dong bo that bai') >= 0 || t.indexOf('that bai dong bo') >= 0 ||
+                        t.indexOf('lech du lieu') >= 0 || t.indexOf('lech phien') >= 0 ||
+                        t.indexOf('unsynced') >= 0 || t.indexOf('not synced') >= 0 ||
+                        t.indexOf('desync') >= 0 || t.indexOf('sync fail') >= 0 ||
+                        t.indexOf('sync error') >= 0 || t.indexOf('out of sync') >= 0) {
+                        return true;
+                    }
+                    return false;
+                };
+
+                var st = window.__vlmDesyncState;
+                if (!st) {
+                    st = window.__vlmDesyncState = {
+                        warnAt: 0,
+                        warnText: '',
+                        lastPosSig: '',
+                        lastMoveAt: Date.now(),
+                        stillSince: 0,
+                        lastRecoverAt: 0
+                    };
+                }
+
+                var recordNotice = function(rawText) {
+                    if (!isSyncWarningText(rawText)) return false;
+                    st.warnAt = Date.now();
+                    st.warnText = String(rawText).replace(/\s+/g, ' ').trim().slice(0, 120);
+                    return true;
+                };
+
+                if (!window.__vlmDesyncObserverInstalled && typeof MutationObserver === 'function' && document.body) {
+                    window.__vlmDesyncObserverInstalled = true;
+                    var noticeSel = '#toast, .toast, .msg, [role="alert"], .alert, .notice, .popup, #modal, #mBody, #cfModal, #cModal, #u20log, #logBox, #u20lines';
+                    var obs = new MutationObserver(function(muts) {
+                        try {
+                            for (var i = 0; i < muts.length; i++) {
+                                var m = muts[i];
+                                if (m.type === 'childList' && m.addedNodes) {
+                                    for (var j = 0; j < m.addedNodes.length; j++) {
+                                        var nd = m.addedNodes[j];
+                                        if (!nd) continue;
+                                        var el = nd.nodeType === 1 ? nd : nd.parentElement;
+                                        if (el && el.closest && el.closest(noticeSel)) {
+                                            recordNotice(nd.textContent || '');
+                                        }
+                                    }
+                                } else if (m.type === 'characterData' && m.target && m.target.parentElement) {
+                                    var p = m.target.parentElement;
+                                    if (p.closest && p.closest(noticeSel)) {
+                                        recordNotice(m.target.textContent || p.textContent || '');
+                                    }
+                                }
+                            }
+                        } catch (eM) {}
+                    });
+                    obs.observe(document.body, { childList: true, subtree: true, characterData: true });
+                }
+
+                var appEl = document.getElementById('app');
+                var heroEl = document.getElementById('heroName');
+                var gateEl = document.getElementById('accountGate');
+                var cselEl = document.getElementById('csel');
+                var loadEl = document.getElementById('appLoading');
+                var inGame = Boolean(
+                    appEl && heroEl && (heroEl.textContent || '').trim().length > 0 &&
+                    (!loadEl || loadEl.hidden || loadEl.style.display === 'none') &&
+                    (!gateEl || gateEl.style.display === 'none') &&
+                    (!cselEl || cselEl.style.display === 'none')
+                );
+                if (!inGame || window.__vlmExitingGame) return 'NOT_IN_GAME';
+
+                // Quet bo sung thong bao dang hien (toast / alert / modal / 4 dong log cuoi)
+                var scanSelectors = ['#toast', '.toast', '.msg', '[role="alert"]', '.alert', '.notice', '#cfModal', '#cModal'];
+                for (var si = 0; si < scanSelectors.length; si++) {
+                    var foundNodes = document.querySelectorAll(scanSelectors[si]);
+                    for (var ni = 0; ni < foundNodes.length; ni++) {
+                        recordNotice(foundNodes[ni].textContent || '');
+                    }
+                }
+                var md = document.getElementById('modal');
+                var isStealth = !!(document.documentElement && document.documentElement.classList && document.documentElement.classList.contains('__vlm-stealth'));
+                if (!isStealth && md && !md.classList.contains('hidden')) {
+                    recordNotice((document.getElementById('mBody') || md).textContent || '');
+                }
+                var logIds = ['u20log', 'logBox', 'u20lines'];
+                for (var li = 0; li < logIds.length; li++) {
+                    var lb = document.getElementById(logIds[li]);
+                    if (lb && lb.children) {
+                        var startIdx = Math.max(0, lb.children.length - 4);
+                        for (var ci = startIdx; ci < lb.children.length; ci++) {
+                            recordNotice(lb.children[ci].textContent || '');
+                        }
+                    }
+                }
+
+                var now = Date.now();
+                var townBar = document.getElementById('townBar');
+                var live = (window.__VLM_GAME_STATE__ && typeof window.__VLM_GAME_STATE__.getLive === 'function')
+                    ? window.__VLM_GAME_STATE__.getLive()
+                    : null;
+
+                if ((townBar && townBar.offsetParent !== null) || (live && (live.town || live.dead))) {
+                    st.stillSince = 0;
+                    return 'TOWN_OR_DEAD';
+                }
+
+                // 1. Kiem tra ban do khong hien quai
+                var noMonsters = false;
+                if (live && typeof live.enemyCount === 'number' && live.enemyCount >= 0) {
+                    noMonsters = (live.enemyCount === 0);
+                } else if (!window.__vlmHideMap) {
+                    var cvs = document.querySelectorAll('canvas');
+                    for (var k = 0; k < cvs.length; k++) {
+                        var cv = cvs[k];
+                        var r = cv.getBoundingClientRect ? cv.getBoundingClientRect() : null;
+                        if (!r || r.width < 36 || r.width > 260 || r.height < 32 || r.height > 240) continue;
+                        if (r.right <= (window.innerWidth || 800) * 0.5 || r.top >= (window.innerHeight || 480) * 0.48) continue;
+                        try {
+                            var ctx = cv.getContext('2d');
+                            if (ctx && cv.width > 0 && cv.height > 0) {
+                                var px = ctx.getImageData(0, 0, cv.width, cv.height).data;
+                                var redDots = 0;
+                                for (var pi = 0; pi < px.length; pi += 16) {
+                                    if (px[pi + 3] >= 140 && px[pi] >= 120 && (px[pi] - px[pi + 1]) >= 48 && (px[pi] - px[pi + 2]) >= 48) {
+                                        redDots++;
+                                        break;
+                                    }
+                                }
+                                noMonsters = (redDots === 0);
+                                break;
+                            }
+                        } catch (eMini) {}
+                    }
+                }
+
+                // 2. Kiem tra nhan vat dung im
+                var xpTxt = (document.getElementById('xpTxt')?.textContent || '').trim();
+                var stgTxt = (document.getElementById('stageLbl')?.textContent || '').trim();
+                var posSig = live
+                    ? ((live.posX !== null ? live.posX : '') + ',' + (live.posY !== null ? live.posY : '') + '|' + (live.totalKills | 0) + '|' + xpTxt + '|' + stgTxt)
+                    : (xpTxt + '|' + stgTxt);
+
+                if (!st.lastPosSig || posSig !== st.lastPosSig) {
+                    st.lastPosSig = posSig;
+                    st.lastMoveAt = now;
+                    st.stillSince = 0;
+                    return 'MOVING';
+                }
+
+                if (noMonsters) {
+                    if (!st.stillSince) st.stillSince = now;
+                } else {
+                    st.stillSince = 0;
+                }
+
+                var hasRecentWarn = st.warnAt > 0 && (now - st.warnAt <= 120000);
+                var stillMs = st.stillSince ? (now - st.stillSince) : 0;
+                if (hasRecentWarn && noMonsters && stillMs >= 15000 && (now - (st.lastRecoverAt || 0) >= 60000)) {
+                    st.lastRecoverAt = now;
+                    st.warnAt = 0;
+                    st.stillSince = 0;
+                    var reason = st.warnText || 'Chưa đồng bộ dữ liệu, bản đồ không có quái & nhân vật đứng im';
+                    if (window.AndroidBridge && window.AndroidBridge.onSyncDesyncRecoveryNeeded) {
+                        window.AndroidBridge.onSyncDesyncRecoveryNeeded(tabIdx, reason);
+                    } else {
+                        try { location.reload(); } catch (eRel) {}
+                    }
+                    return 'RECOVERY_TRIGGERED';
+                }
+                return 'OK';
+            } catch (eDw) {
+                return 'ERR';
+            }
+        })();
+        """.trimIndent()
+    }
+
     fun buildPeriodicWatchdogAndScanScript(tabIndex: Int): String {
         val guardJs = buildAutoCombatGuardScript()
+        val desyncJs = buildDesyncWatchdogScript(tabIndex)
         return """
         (function() {
             try {
                 try { $guardJs } catch(eG) {}
+                try { $desyncJs } catch(eDw) {}
                 const tabIdx = $tabIndex;
                 if (document.getElementById('accountGate') || document.getElementById('csel')) {
                     if (window.AndroidBridge && window.AndroidBridge.onGameKickedDetected) {

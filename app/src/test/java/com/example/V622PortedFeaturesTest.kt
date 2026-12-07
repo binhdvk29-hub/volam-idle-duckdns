@@ -189,5 +189,16 @@ class V622PortedFeaturesTest {
         assertTrue(guard.contains("#t-quest input[type=\"checkbox\"]"))
         assertTrue(guard.contains("ctrlBtn"))
         assertTrue(guard.contains("scheduleAutoRestoreIfDropped"))
+
+        val desync = GameScriptInjector.buildDesyncWatchdogScript(2)
+        assertTrue(desync.contains("var tabIdx = 2;"))
+        assertTrue(desync.contains("chua dong bo"))
+        assertTrue(desync.contains("onSyncDesyncRecoveryNeeded"))
+        assertTrue(desync.contains("enemyCount"))
+        assertTrue(desync.contains("posX"))
+
+        val watchdog = GameScriptInjector.buildPeriodicWatchdogAndScanScript(1)
+        assertTrue(watchdog.contains("onSyncDesyncRecoveryNeeded"))
+        assertTrue(watchdog.contains("__vlmAutoCombatGuardInstalled"))
     }
 }

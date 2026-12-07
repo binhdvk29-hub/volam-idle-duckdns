@@ -171,6 +171,9 @@ class GameTabManager(
     private val recoveryRunnables = arrayOfNulls<Runnable>(TabLimits.SLOT_COUNT)
     private val gracefulStopRunnables = arrayOfNulls<Runnable>(TabLimits.SLOT_COUNT)
     private val tabGracefulStopping = BooleanArray(TabLimits.SLOT_COUNT) { false }
+    private val desyncRecoveryRunnables = arrayOfNulls<Runnable>(TabLimits.SLOT_COUNT)
+    private val tabDesyncRecovering = BooleanArray(TabLimits.SLOT_COUNT) { false }
+    private val lastDesyncRecoveryAtMs = LongArray(TabLimits.SLOT_COUNT) { 0L }
     private val slotAttachers = arrayOfNulls<(WebView) -> Unit>(TabLimits.SLOT_COUNT)
 
     @Volatile
@@ -421,6 +424,7 @@ class GameTabManager(
         retryRunnables[i] = null
         recoveryRunnables[i]?.let { mainHandler.removeCallbacks(it) }
         recoveryRunnables[i] = null
+        cancelDesyncRecovery(i)
         try {
             val old = webViews[i]
             (old?.parent as? ViewGroup)?.removeView(old)
@@ -569,6 +573,9 @@ class GameTabManager(
                 view?.evaluateJavascript("window.__isSleepMode = $isSleepModeActive;", null)
                 view?.evaluateJavascript(buildPatchFlagsScriptForTab(tabIndex), null)
                 view?.evaluateJavascript(GameScriptInjector.buildAutoCombatGuardScript(), null)
+                if (url != null && url != "about:blank") {
+                    view?.evaluateJavascript(GameScriptInjector.buildDesyncWatchdogScript(tabIndex), null)
+                }
                 view?.evaluateJavascript(GameScriptInjector.buildAdjustViewportScript(), null)
                 view?.evaluateJavascript(
                     GameScriptInjector.buildRenderOptimizationScript(isHideMapSynced),
@@ -910,6 +917,67 @@ class GameTabManager(
         gracefulStopRunnables[tabIndex] = null
     }
 
+    private fun cancelDesyncRecovery(tabIndex: Int) {
+        if (tabIndex !in webViews.indices) return
+        tabDesyncRecovering[tabIndex] = false
+        desyncRecoveryRunnables[tabIndex]?.let { mainHandler.removeCallbacks(it) }
+        desyncRecoveryRunnables[tabIndex] = null
+    }
+
+    private fun performReloadAfterDesyncExit(tabIndex: Int) {
+        cancelDesyncRecovery(tabIndex)
+        if (tabIndex !in 0 until tabCount || !_isSystemRunning.value || !isTabActive[tabIndex]) return
+        if (tabGracefulStopping[tabIndex]) return
+        val wv = webViews[tabIndex] ?: return
+        lastScanHeartbeatMs[tabIndex] = System.currentTimeMillis()
+        lastLoginStepAtMs[tabIndex] = 0L
+        wakeWebViewForAutomation(tabIndex, wv)
+        setTabState(tabIndex, TabLifecycleState.LOGGING_IN)
+        updateStatus(tabIndex, "🔄 Đang tải lại game...")
+        autoPilot.onTabRestarted(tabIndex)
+        val curUrl = wv.url
+        if (curUrl.isNullOrBlank() || curUrl == "about:blank") {
+            val targetUrl = prefs.getAccount(tabIndex).customUrl.ifBlank { prefs.getClusterUrl(prefs.getCluster()) }
+            wv.loadUrl(targetUrl)
+        } else {
+            wv.reload()
+        }
+    }
+
+    internal fun handleSyncDesyncRecovery(tabIndex: Int, reason: String) {
+        if (tabIndex !in 0 until tabCount || !_isSystemRunning.value || !isTabActive[tabIndex]) return
+        if (tabGracefulStopping[tabIndex] || tabDesyncRecovering[tabIndex]) return
+        val now = System.currentTimeMillis()
+        if (now - lastDesyncRecoveryAtMs[tabIndex] < 45_000L) return
+        val wv = webViews[tabIndex] ?: return
+
+        lastDesyncRecoveryAtMs[tabIndex] = now
+        tabDesyncRecovering[tabIndex] = true
+        val shortReason = reason.replace("\n", " ").replace(Regex("\\s+"), " ").trim()
+            .ifBlank { "Chưa đồng bộ dữ liệu, bản đồ không có quái & đứng im" }
+            .take(80)
+        appendGameLog(tabIndex, "⚠️ $shortReason → Thoát game và tải lại...")
+        updateStatus(tabIndex, "⚠️ Lỗi đồng bộ — đang thoát game & tải lại...")
+
+        val fallbackReload = Runnable {
+            if (tabDesyncRecovering[tabIndex]) {
+                performReloadAfterDesyncExit(tabIndex)
+            }
+        }
+        desyncRecoveryRunnables[tabIndex] = fallbackReload
+        mainHandler.postDelayed(fallbackReload, 3_400L)
+
+        wakeWebViewForAutomation(tabIndex, wv)
+        wv.evaluateJavascript(GameScriptInjector.buildGracefulExitGameScript()) { raw ->
+            if (!tabDesyncRecovering[tabIndex]) return@evaluateJavascript
+            val r = raw?.trim('"', ' ') ?: ""
+            if (r != "TRIGGERED" && r != "ALREADY_EXITING") {
+                appendGameLog(tabIndex, "⚠️ Không thể thoát game ($r) → Tải lại trang ngay")
+                performReloadAfterDesyncExit(tabIndex)
+            }
+        }
+    }
+
     private fun finalizeStopTab(
         tabIndex: Int,
         pauseTimers: Boolean,
@@ -969,6 +1037,7 @@ class GameTabManager(
             retryRunnables[i] = null
             recoveryRunnables[i]?.let { mainHandler.removeCallbacks(it) }
             recoveryRunnables[i] = null
+            cancelDesyncRecovery(i)
         }
         mainHandler.post {
             for (i in 0 until tabCount) {
@@ -986,6 +1055,7 @@ class GameTabManager(
         retryRunnables[tabIndex] = null
         recoveryRunnables[tabIndex]?.let { mainHandler.removeCallbacks(it) }
         recoveryRunnables[tabIndex] = null
+        cancelDesyncRecovery(tabIndex)
         mainHandler.post {
             beginGracefulStopTab(tabIndex, pauseTimers = false)
         }
@@ -2155,6 +2225,7 @@ class GameTabManager(
                 retryRunnables[i] = null
                 recoveryRunnables[i]?.let { mainHandler.removeCallbacks(it) }
                 recoveryRunnables[i] = null
+                cancelDesyncRecovery(i)
                 try {
                     val old = webViews[i]
                     (old?.parent as? ViewGroup)?.removeView(old)
@@ -2352,6 +2423,13 @@ class GameTabManager(
             mainHandler.post {
                 val cleaned = message.replace("\n", " ").replace(Regex("\\s+"), " ").trim()
                 handleExcessTabResult(tabIndex, token, ok, cleaned)
+            }
+        }
+
+        @JavascriptInterface
+        fun onSyncDesyncRecoveryNeeded(idx: Int, reason: String) {
+            mainHandler.post {
+                handleSyncDesyncRecovery(tabIndex, reason)
             }
         }
     }
