@@ -200,5 +200,16 @@ class V622PortedFeaturesTest {
         val watchdog = GameScriptInjector.buildPeriodicWatchdogAndScanScript(1)
         assertTrue(watchdog.contains("onSyncDesyncRecoveryNeeded"))
         assertTrue(watchdog.contains("__vlmAutoCombatGuardInstalled"))
+        assertTrue(watchdog.contains("sessionEndedNotice"))
+        assertTrue(watchdog.contains("equipmentRecoveryNotice"))
+        assertTrue(watchdog.contains("Đăng nhập lại"))
+        assertTrue(watchdog.contains("khôi phục trang bị"))
+
+        val autoLogin = GameScriptInjector.buildAutoLoginStepScript(0, "user", "pass", 0)
+        assertTrue(autoLogin.contains("__vlmIsReallyInGame"))
+        assertTrue(autoLogin.contains("Võ Lâm Idle"))
+        assertTrue(autoLogin.contains("localGameLoading"))
+        assertTrue(autoLogin.contains("sessionEndedNotice"))
+        assertTrue(autoLogin.contains("equipmentRecoveryNotice"))
     }
 }

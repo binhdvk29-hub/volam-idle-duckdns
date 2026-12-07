@@ -202,10 +202,18 @@ class GameTabManager(
             .build()
     }
 
+    private class CachedPatchedJs(val bytes: ByteArray, val cachedAtMs: Long)
+
     private val patchedGameJsLock = Any()
-    private val patchedGameJsCache = object : LinkedHashMap<String, ByteArray>(4, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ByteArray>?): Boolean {
+    private val patchedGameJsCache = object : LinkedHashMap<String, CachedPatchedJs>(4, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CachedPatchedJs>?): Boolean {
             return size > 2
+        }
+    }
+
+    private fun invalidatePatchedGameJsCache() {
+        synchronized(patchedGameJsLock) {
+            patchedGameJsCache.clear()
         }
     }
 
@@ -525,7 +533,7 @@ class GameTabManager(
                 val origin = req.requestHeaders["Origin"]
                 val respHeaders = HashMap<String, String>(4).apply {
                     put("Content-Type", "application/javascript; charset=utf-8")
-                    put("Cache-Control", "public, max-age=300")
+                    put("Cache-Control", "no-store")
                     if (!origin.isNullOrBlank()) {
                         put("Access-Control-Allow-Origin", origin)
                     }
@@ -691,7 +699,24 @@ class GameTabManager(
             }
         }
 
-        webView.webChromeClient = WebChromeClient()
+        webView.webChromeClient = object : WebChromeClient() {
+            override fun onJsBeforeUnload(
+                view: WebView?,
+                url: String?,
+                message: String?,
+                result: android.webkit.JsResult?
+            ): Boolean {
+                val wv = view as? KeepAliveWebView
+                val isAutoReload = tabDesyncRecovering[tabIndex] ||
+                    tabGracefulStopping[tabIndex] ||
+                    (wv != null && System.currentTimeMillis() - wv.lastTouchTimeMs >= 2000L)
+                if (isAutoReload) {
+                    result?.confirm()
+                    return true
+                }
+                return super.onJsBeforeUnload(view, url, message, result)
+            }
+        }
 
         webViews[tabIndex] = webView
         slotAttachers[tabIndex]?.invoke(webView)
@@ -699,6 +724,7 @@ class GameTabManager(
     }
 
     fun loginAll() {
+        invalidatePatchedGameJsCache()
         _isSystemRunning.value = true
         KeepAliveService.start(context)
         val cluster = prefs.getCluster()
@@ -794,6 +820,7 @@ class GameTabManager(
     fun reopenAndReloginTab(tabIndex: Int) {
         if (tabIndex !in 0 until tabCount) return
         if (!_isSystemRunning.value || !isTabActive[tabIndex]) return
+        invalidatePatchedGameJsCache()
         val cluster = prefs.getCluster()
         val defaultUrl = prefs.getClusterUrl(cluster)
         val account = prefs.getAccount(tabIndex)
@@ -928,6 +955,7 @@ class GameTabManager(
         cancelDesyncRecovery(tabIndex)
         if (tabIndex !in 0 until tabCount || !_isSystemRunning.value || !isTabActive[tabIndex]) return
         if (tabGracefulStopping[tabIndex]) return
+        invalidatePatchedGameJsCache()
         val wv = webViews[tabIndex] ?: return
         lastScanHeartbeatMs[tabIndex] = System.currentTimeMillis()
         lastLoginStepAtMs[tabIndex] = 0L
@@ -1356,13 +1384,21 @@ class GameTabManager(
     }
 
     private fun fetchAndPatchGameJs(url: String, reqHeaders: Map<String, String>?): ByteArray? {
+        val nowMs = System.currentTimeMillis()
         synchronized(patchedGameJsLock) {
-            patchedGameJsCache[url]?.let { return it }
+            val cached = patchedGameJsCache[url]
+            if (cached != null && nowMs - cached.cachedAtMs <= 60_000L) {
+                return cached.bytes
+            }
+            if (cached != null) {
+                patchedGameJsCache.remove(url)
+            }
         }
         return try {
             val reqBuilder = Request.Builder()
                 .url(url)
                 .header("User-Agent", MOBILE_USER_AGENT)
+                .header("Cache-Control", "no-cache")
             val referer = reqHeaders?.get("Referer")
             if (!referer.isNullOrBlank()) {
                 reqBuilder.header("Referer", referer)
@@ -1374,7 +1410,7 @@ class GameTabManager(
                 val patched = GameScriptInjector.patchGameScriptSource(raw)
                 val bytes = patched.toByteArray(Charsets.UTF_8)
                 synchronized(patchedGameJsLock) {
-                    patchedGameJsCache[url] = bytes
+                    patchedGameJsCache[url] = CachedPatchedJs(bytes, System.currentTimeMillis())
                 }
                 bytes
             }

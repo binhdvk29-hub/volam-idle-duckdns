@@ -23,6 +23,153 @@ object GameScriptInjector {
         """.trimIndent()
     }
 
+    private const val REAL_IN_GAME_HELPER_JS = """
+        var __vlmIsVisEl = function(el) {
+            if (!el || el.hidden) return false;
+            try {
+                var cs = window.getComputedStyle(el);
+                if (!cs || cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) return false;
+                if (el.getBoundingClientRect) {
+                    var r = el.getBoundingClientRect();
+                    return r.width > 0 && r.height > 0;
+                }
+            } catch (e) {}
+            return true;
+        };
+        var __vlmIsReallyInGame = function() {
+            var app = document.getElementById('app');
+            var hero = document.getElementById('heroName');
+            var loading = document.getElementById('appLoading');
+            var gate = document.getElementById('accountGate');
+            var csel = document.getElementById('csel');
+            var tabLock = document.getElementById('tabLockBox');
+            if (!app || !hero) return false;
+            if (document.getElementById('sessionEndedNotice')) return false;
+            if (document.getElementById('equipmentRecoveryNotice')) return false;
+            if (__vlmIsVisEl(loading) || __vlmIsVisEl(gate) || __vlmIsVisEl(csel) || __vlmIsVisEl(tabLock)) return false;
+            if (window.localGameLoading && window.localGameLoading.active) return false;
+            var sqlEl = document.getElementById('sqliteStatus');
+            if (sqlEl && !sqlEl.hidden && __vlmIsVisEl(sqlEl)) {
+                var sqlTxt = (sqlEl.textContent || '').trim();
+                if (/không thể mở game|yêu cầu xóa nhân vật|đã khóa ghi/i.test(sqlTxt)) return false;
+            }
+            var hasLiveGame = !!(window.__VLM_GAME_STATE__ && typeof window.__VLM_GAME_STATE__.getLive === 'function' && window.__VLM_GAME_STATE__.getLive());
+            if (hasLiveGame) return true;
+            var heroTxt = (hero.textContent || '').trim();
+            return heroTxt.length > 0 && heroTxt !== 'Võ Lâm Idle';
+        };
+    """
+
+    private fun buildBootstrapNoticeHandlerJs(fromWatchdog: Boolean): String {
+        val kickHook = if (fromWatchdog) {
+            """
+                if (window.AndroidBridge && window.AndroidBridge.onGameKickedDetected) {
+                    window.AndroidBridge.onGameKickedDetected(tabIdx);
+                }
+            """.trimIndent()
+        } else ""
+        return """
+            $REAL_IN_GAME_HELPER_JS
+            var sessionNotice = document.getElementById('sessionEndedNotice');
+            if (sessionNotice && __vlmIsVisEl(sessionNotice)) {
+                $kickHook
+                var nowTs = Date.now();
+                if (!window.__vlmSessionSeenAt) window.__vlmSessionSeenAt = nowTs;
+                if (nowTs - window.__vlmSessionSeenAt < 1500) return "SESSION_ENDED_PRESERVING";
+                var lastRelAt = 0, relCnt = 0, winStart = 0;
+                try {
+                    lastRelAt = parseInt(sessionStorage.getItem('__vlm_session_reload_at') || '0', 10) || 0;
+                    relCnt = parseInt(sessionStorage.getItem('__vlm_session_reload_cnt') || '0', 10) || 0;
+                    winStart = parseInt(sessionStorage.getItem('__vlm_session_reload_win_start') || '0', 10) || 0;
+                } catch (eSs) {}
+                if (!winStart || nowTs - winStart > 120000) {
+                    winStart = nowTs;
+                    relCnt = 0;
+                }
+                var cooldownMs = relCnt >= 4 ? 60000 : 8000;
+                if (nowTs - lastRelAt < cooldownMs) {
+                    if (relCnt >= 4 && !window.__vlmSessionWarnedLoop) {
+                        window.__vlmSessionWarnedLoop = true;
+                        if (window.AndroidBridge && window.AndroidBridge.onGameLog) {
+                            window.AndroidBridge.onGameLog(tabIdx, "⚠️ Phiên bị kết thúc liên tục — tạm nghỉ 60s (kiểm tra tài khoản có đang mở trên Brave/tab khác không)");
+                        }
+                    }
+                    return "SESSION_ENDED_COOLDOWN";
+                }
+                try {
+                    sessionStorage.setItem('__vlm_session_reload_at', String(nowTs));
+                    sessionStorage.setItem('__vlm_session_reload_cnt', String(relCnt + 1));
+                    sessionStorage.setItem('__vlm_session_reload_win_start', String(winStart));
+                } catch (eSs2) {}
+                if (window.AndroidBridge && window.AndroidBridge.onGameLog) {
+                    window.AndroidBridge.onGameLog(tabIdx, "🔄 Phiên chơi đã kết thúc — tự bấm [Đăng nhập lại]...");
+                }
+                var relBtn = null;
+                var btns = sessionNotice.querySelectorAll('button');
+                for (var bi = 0; bi < btns.length; bi++) {
+                    if (/đăng nhập lại/i.test(btns[bi].textContent || '')) { relBtn = btns[bi]; break; }
+                }
+                if (!relBtn) relBtn = btns[0] || null;
+                if (relBtn && typeof relBtn.click === 'function') relBtn.click();
+                else try { location.reload(); } catch (eRel) {}
+                return "SESSION_ENDED_RELOAD";
+            }
+            var eqNotice = document.getElementById('equipmentRecoveryNotice');
+            if (eqNotice && __vlmIsVisEl(eqNotice)) {
+                $kickHook
+                var nowEq = Date.now();
+                if (!window.__vlmEquipSeenAt) window.__vlmEquipSeenAt = nowEq;
+                if (nowEq - window.__vlmEquipSeenAt < 1200) return "EQUIPMENT_RECOVERY_WAIT";
+                var sqlEl = document.getElementById('sqliteStatus');
+                var sqlTxt = sqlEl ? (sqlEl.textContent || '').replace(/\s+/g, ' ').trim() : '';
+                var hasFatalEqErr = /không hợp lệ|trùng trang bị|đã bị xóa|thế hệ save đã đổi|không thể tự khôi phục|không còn uid|chưa xác nhận|revision đã đổi|phiên chơi đã kết thúc/i.test(sqlTxt);
+                if (hasFatalEqErr) {
+                    var prevLogged = '';
+                    try { prevLogged = sessionStorage.getItem('__vlm_equip_err_logged') || ''; } catch (eEq0) {}
+                    if (prevLogged !== sqlTxt) {
+                        try { sessionStorage.setItem('__vlm_equip_err_logged', sqlTxt); } catch (eEq1) {}
+                        if (window.AndroidBridge && window.AndroidBridge.onGameLog) {
+                            window.AndroidBridge.onGameLog(tabIdx, "❌ Không thể tự khôi phục trang bị: " + sqlTxt.slice(0, 120));
+                        }
+                    }
+                    return "EQUIPMENT_RECOVERY_ERROR";
+                }
+                var lastEqAt = 0, eqCnt = 0;
+                try {
+                    lastEqAt = parseInt(sessionStorage.getItem('__vlm_equip_recover_at') || '0', 10) || 0;
+                    eqCnt = parseInt(sessionStorage.getItem('__vlm_equip_recover_cnt') || '0', 10) || 0;
+                } catch (eEq2) {}
+                if (eqCnt >= 2) {
+                    if (!window.__vlmEquipMaxWarned) {
+                        window.__vlmEquipMaxWarned = true;
+                        if (window.AndroidBridge && window.AndroidBridge.onGameLog) {
+                            window.AndroidBridge.onGameLog(tabIdx, "⚠️ Khôi phục trang bị chưa thành công sau 2 lần — giữ màn hình để bạn kiểm tra/tải bản gốc");
+                        }
+                    }
+                    return "EQUIPMENT_RECOVERY_MAXED";
+                }
+                if (nowEq - lastEqAt < 25000) return "EQUIPMENT_RECOVERY_COOLDOWN";
+                var eqBtn = null;
+                var eqBtns = eqNotice.querySelectorAll('button');
+                for (var ei = 0; ei < eqBtns.length; ei++) {
+                    if (/khôi phục trang bị/i.test(eqBtns[ei].textContent || '')) { eqBtn = eqBtns[ei]; break; }
+                }
+                if (eqBtn && typeof eqBtn.click === 'function') {
+                    try {
+                        sessionStorage.setItem('__vlm_equip_recover_at', String(nowEq));
+                        sessionStorage.setItem('__vlm_equip_recover_cnt', String(eqCnt + 1));
+                    } catch (eEq3) {}
+                    if (window.AndroidBridge && window.AndroidBridge.onGameLog) {
+                        window.AndroidBridge.onGameLog(tabIdx, "⚠️ Lệch dữ liệu trang bị (#equipmentRecoveryNotice) — tự lưu bản gốc & khôi phục...");
+                    }
+                    eqBtn.click();
+                    return "EQUIPMENT_RECOVERY_CLICKED";
+                }
+                return "EQUIPMENT_RECOVERY_WAIT";
+            }
+        """.trimIndent()
+    }
+
     fun buildGracefulExitGameScript(): String {
         return """
         (function () {
@@ -35,20 +182,10 @@ object GameScriptInjector {
                     var r = el.getBoundingClientRect();
                     return r.width > 0 && r.height > 0;
                 };
+                $REAL_IN_GAME_HELPER_JS
                 var csOut = document.getElementById('csOut');
                 var onCharSelect = isVis(csOut);
-                var app = document.getElementById('app');
-                var heroName = document.getElementById('heroName');
-                var loading = document.getElementById('appLoading');
-                var gate = document.getElementById('accountGate');
-                var csel = document.getElementById('csel');
-                var inGame = Boolean(
-                    app &&
-                    (!loading || loading.hidden || !isVis(loading)) &&
-                    (!gate || !isVis(gate)) &&
-                    (!csel || !isVis(csel)) &&
-                    heroName && heroName.textContent.trim().length > 0
-                );
+                var inGame = __vlmIsReallyInGame();
                 if (!inGame && !onCharSelect) return 'NOT_IN_GAME';
                 window.__vlmExitingGame = true;
 
@@ -177,17 +314,9 @@ object GameScriptInjector {
                 if (window.__vlmAutoCombatGuardInstalled) return;
                 window.__vlmAutoCombatGuardInstalled = true;
 
+                $REAL_IN_GAME_HELPER_JS
                 var isInGameNow = function() {
-                    var app = document.getElementById('app');
-                    var hero = document.getElementById('heroName');
-                    var gate = document.getElementById('accountGate');
-                    var csel = document.getElementById('csel');
-                    var loading = document.getElementById('appLoading');
-                    if (!app || !hero || !(hero.textContent || '').trim()) return false;
-                    if (loading && !loading.hidden && loading.style.display !== 'none') return false;
-                    if (gate && gate.style.display !== 'none') return false;
-                    if (csel && csel.style.display !== 'none') return false;
-                    return true;
+                    return __vlmIsReallyInGame();
                 };
 
                 var isCtrlOn = function(btn) {
@@ -1134,6 +1263,7 @@ var __vlmRestoreScrolls = function (saved) {
         val safeUserJson = quote(username.trim().lowercase())
         val safePassJson = quote(password)
         val safeSlot = characterSlot.coerceIn(0, 2)
+        val bootstrapNoticeJs = buildBootstrapNoticeHandlerJs(fromWatchdog = false)
         return """
         (function() {
             try {
@@ -1144,6 +1274,9 @@ var __vlmRestoreScrolls = function (saved) {
                 const now = Date.now();
 
                 if (window.__isUserTouching) return "USER_TOUCHING";
+
+                // 0a. Xu ly man hinh phien da ket thuc (#sessionEndedNotice) hoac lech trang bi (#equipmentRecoveryNotice)
+                $bootstrapNoticeJs
 
                 // 0. Nếu đang tải tài nguyên khởi động (#appLoading đang hiện): thử lại tối đa 2 lần, nếu vẫn kẹt vài tài nguyên lẻ thì mở khoá vào game
                 const loading = document.getElementById('appLoading');
@@ -1256,10 +1389,14 @@ var __vlmRestoreScrolls = function (saved) {
                     return "CSEL_WAIT";
                 }
 
-                // 4. Đã vào giao diện game chính (#app + #heroName)
-                const appRoot = document.getElementById('app');
-                const heroEl = document.getElementById('heroName');
-                if (appRoot && heroEl) {
+                // 4. Chỉ báo đã vào game khi hết #appLoading (#localGameLoading.active === false) và nhân vật thực sự đã load
+                if (__vlmIsReallyInGame()) {
+                    try {
+                        sessionStorage.removeItem('__vlm_session_reload_cnt');
+                        sessionStorage.removeItem('__vlm_session_reload_win_start');
+                        sessionStorage.removeItem('__vlm_equip_recover_cnt');
+                        sessionStorage.removeItem('__vlm_equip_err_logged');
+                    } catch (eClr) {}
                     if (window.AndroidBridge && window.AndroidBridge.onInGameDetected) {
                         window.AndroidBridge.onInGameDetected(tabIdx);
                     }
@@ -1355,17 +1492,8 @@ var __vlmRestoreScrolls = function (saved) {
                     obs.observe(document.body, { childList: true, subtree: true, characterData: true });
                 }
 
-                var appEl = document.getElementById('app');
-                var heroEl = document.getElementById('heroName');
-                var gateEl = document.getElementById('accountGate');
-                var cselEl = document.getElementById('csel');
-                var loadEl = document.getElementById('appLoading');
-                var inGame = Boolean(
-                    appEl && heroEl && (heroEl.textContent || '').trim().length > 0 &&
-                    (!loadEl || loadEl.hidden || loadEl.style.display === 'none') &&
-                    (!gateEl || gateEl.style.display === 'none') &&
-                    (!cselEl || cselEl.style.display === 'none')
-                );
+                $REAL_IN_GAME_HELPER_JS
+                var inGame = __vlmIsReallyInGame();
                 if (!inGame || window.__vlmExitingGame) return 'NOT_IN_GAME';
 
                 // Quet bo sung thong bao dang hien (toast / alert / modal / 4 dong log cuoi)
@@ -1477,12 +1605,14 @@ var __vlmRestoreScrolls = function (saved) {
     fun buildPeriodicWatchdogAndScanScript(tabIndex: Int): String {
         val guardJs = buildAutoCombatGuardScript()
         val desyncJs = buildDesyncWatchdogScript(tabIndex)
+        val bootstrapNoticeJs = buildBootstrapNoticeHandlerJs(fromWatchdog = true)
         return """
         (function() {
             try {
                 try { $guardJs } catch(eG) {}
                 try { $desyncJs } catch(eDw) {}
                 const tabIdx = $tabIndex;
+                $bootstrapNoticeJs
                 if (document.getElementById('accountGate') || document.getElementById('csel')) {
                     if (window.AndroidBridge && window.AndroidBridge.onGameKickedDetected) {
                         window.AndroidBridge.onGameKickedDetected(tabIdx);
@@ -1619,6 +1749,7 @@ var __vlmRestoreScrolls = function (saved) {
                     if (!txt || txt.length > 35) continue;
                     const isRetryBtn = (txt === 'Thử lại' || txt === 'Kết nối lại' || txt === 'Tải lại');
                     if (txt === 'Chơi ở đây' || txt === 'Chơi ở tab này' ||
+                        txt === 'Đăng nhập lại' ||
                         txt.includes('Chơi ở đây') || txt.includes('Chơi ở tab này') ||
                         txt.includes('Tiếp tục ở đây') || txt.includes('Kết nối lại') ||
                         isRetryBtn) {
@@ -1638,11 +1769,11 @@ var __vlmRestoreScrolls = function (saved) {
                     }
                 }
 
-                if (bodyText && (bodyText.includes('Tài khoản đang mở ở nơi khác') || bodyText.includes('đang mở ở máy / tab khác') || bodyNA.includes('mat ket noi') || bodyNA.includes('ket noi bi ngat') || bodyNA.includes('phien het han'))) {
+                if (bodyText && (bodyText.includes('Tài khoản đang mở ở nơi khác') || bodyText.includes('đang mở ở máy / tab khác') || bodyNA.includes('mat ket noi') || bodyNA.includes('ket noi bi ngat') || bodyNA.includes('phien het han') || bodyNA.includes('phien da het han') || bodyNA.includes('phien choi da ket thuc') || bodyNA.includes('da dang nhap o noi khac'))) {
                     for (const el of allElements) {
                         const txt = (el.textContent || el.innerText || '').replace(/\s+/g, ' ').trim();
                         if (!txt || txt.length > 35) continue;
-                        if (txt.includes('Chơi ở đây') || txt.includes('Chơi ở tab') || txt.includes('Tiếp tục') || txt.includes('Kết nối lại') || txt === 'Thử lại' || txt === 'Đồng ý') {
+                        if (txt.includes('Chơi ở đây') || txt.includes('Chơi ở tab') || txt.includes('Tiếp tục') || txt.includes('Kết nối lại') || txt === 'Đăng nhập lại' || txt === 'Thử lại' || txt === 'Đồng ý') {
                             if (!isVisible(el)) continue;
                             realClick(el);
                             if (window.AndroidBridge && window.AndroidBridge.onGameLog) {

@@ -3995,15 +3995,23 @@ class GameAutoPilot(
 
   function isV622InGame() {
     try {
+      if (document.getElementById('sessionEndedNotice') || document.getElementById('equipmentRecoveryNotice')) return false;
+      if (window.localGameLoading && window.localGameLoading.active) return false;
       var app = document.getElementById('app');
       var loading = document.getElementById('appLoading');
       var gate = document.getElementById('accountGate');
       var csel = document.getElementById('csel');
+      var tabLock = document.getElementById('tabLockBox');
       var heroName = document.getElementById('heroName');
       var loadingHidden = !loading || loading.hidden || !isVis(loading);
       var gateHidden = !gate || !isVis(gate);
       var cselHidden = !csel || !isVis(csel);
-      return !!(app && loadingHidden && gateHidden && cselHidden && heroName && (heroName.textContent || '').trim().length > 0);
+      var tabLockHidden = !tabLock || !isVis(tabLock);
+      if (!(app && loadingHidden && gateHidden && cselHidden && tabLockHidden && heroName)) return false;
+      var liveOk = !!(window.__VLM_GAME_STATE__ && typeof window.__VLM_GAME_STATE__.getLive === 'function' && window.__VLM_GAME_STATE__.getLive());
+      if (liveOk) return true;
+      var hTxt = (heroName.textContent || '').trim();
+      return hTxt.length > 0 && hTxt !== 'Võ Lâm Idle';
     } catch (e) { return false; }
   }
 
