@@ -38,6 +38,9 @@ class PreferencesManager(context: Context) {
         private const val KEY_DND_PREV_VISUAL_EFFECTS = "sleep_dnd_prev_visual_effects"
         private const val KEY_DND_PREV_CONV_SENDERS = "sleep_dnd_prev_conv_senders"
         private const val KEY_SLEEP_WAKE_PROMPT_SHOWN = "sleep_wake_prompt_shown"
+        private const val KEY_WEB_PROFILE_EPOCH = "pref_web_profile_epoch"
+        private const val KEY_PENDING_DISK_WEB_PURGE = "pref_pending_disk_web_purge"
+        private const val KEY_V1014_REPAIR_DONE = "pref_v1014_web_repair_done"
 
         const val GAME_HOST = "volamidle.vn"
         const val DEFAULT_GAME_URL = "https://volamidle.vn/"
@@ -116,6 +119,26 @@ class PreferencesManager(context: Context) {
 
     fun setPcMode(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_PC_MODE, enabled).apply()
+    }
+
+    fun getWebProfileEpoch(): Int = prefs.getInt(KEY_WEB_PROFILE_EPOCH, 0).coerceAtLeast(0)
+
+    fun incrementWebProfileEpoch(): Int {
+        val next = (getWebProfileEpoch() + 1).coerceAtLeast(1)
+        prefs.edit().putInt(KEY_WEB_PROFILE_EPOCH, next).commit()
+        return next
+    }
+
+    fun isPendingDiskWebPurge(): Boolean = prefs.getBoolean(KEY_PENDING_DISK_WEB_PURGE, false)
+
+    fun setPendingDiskWebPurge(pending: Boolean) {
+        prefs.edit().putBoolean(KEY_PENDING_DISK_WEB_PURGE, pending).commit()
+    }
+
+    fun isV1014RepairDone(): Boolean = prefs.getBoolean(KEY_V1014_REPAIR_DONE, false)
+
+    fun setV1014RepairDone(done: Boolean) {
+        prefs.edit().putBoolean(KEY_V1014_REPAIR_DONE, done).commit()
     }
 
     fun getUltraLight(tabIndex: Int): Boolean =

@@ -22,7 +22,6 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.webkit.WebViewDatabase
 import android.widget.Toast
-import androidx.webkit.Profile
 import androidx.webkit.ProfileStore
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
@@ -475,7 +474,13 @@ class GameTabManager(
         val clusterId = getClusterId()
         if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
             try {
-                WebViewCompat.setProfile(webView, "Isolated_Cluster_${clusterId}_Tab_${tabIndex}")
+                val epoch = prefs.getWebProfileEpoch()
+                val profileName = if (epoch <= 0) {
+                    "Isolated_Cluster_${clusterId}_Tab_${tabIndex}"
+                } else {
+                    "Isolated_Cluster_${clusterId}_Tab_${tabIndex}_E${epoch}"
+                }
+                WebViewCompat.setProfile(webView, profileName)
             } catch (_: Exception) {}
         } else {
             appendGameLog(tabIndex, "⚠️ Thiết bị chưa hỗ trợ Multi-Profile WebView (hãy cập nhật Android System WebView để tách phiên nhiều tài khoản)")
@@ -1165,6 +1170,9 @@ class GameTabManager(
                     }
                 }
 
+                // Không gọi deleteProfile() hay xoá app_webview* trực tiếp khi Chromium đang chạy
+                // (gây lỗi NetworkService -> net::ERR_CONNECTION_*); thay vào đó xoá storage API + xoay
+                // sang Profile Epoch mới hoàn toàn sạch sẽ, và dọn ổ đĩa trước khi WebView nạp ở lần mở tới.
                 if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
                     runCatching {
                         val store = ProfileStore.getInstance()
@@ -1176,99 +1184,21 @@ class GameTabManager(
                                     profile.webStorage.deleteAllData()
                                 }
                             }
-                            if (name != Profile.DEFAULT_PROFILE_NAME) {
-                                runCatching { store.deleteProfile(name) }
-                            }
                         }
                     }
                 }
 
+                prefs.incrementWebProfileEpoch()
+                prefs.setPendingDiskWebPurge(true)
+
                 mainHandler.postDelayed({
-                    coroutineScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-                        val purgeDirNames = setOf(
-                            "Cache", "Code Cache", "GPUCache", "GrShaderCache",
-                            "ShaderCache", "CacheStorage", "DawnCache", "DawnWebGPUCache",
-                            "Shared Dictionary", "IndexedDB", "Local Storage",
-                            "Session Storage", "Service Worker", "WebStorage",
-                            "databases", "File System", "blob_storage",
-                            "BudgetDatabase", "Platform Notifications",
-                            "Site Characteristics Database", "VideoDecodeStats",
-                            "OptimizationGuidePredictionModels", "MediaFoundationWidevineCdm"
-                        )
-                        val purgeFileNames = setOf(
-                            "Cookies", "Cookies-journal", "Network Persistent State",
-                            "QuotaManager", "QuotaManager-journal",
-                            "TransportSecurity", "Trust Tokens", "Trust Tokens-journal",
-                            "Reporting and NEL", "Reporting and NEL-journal",
-                            "Web Data", "Web Data-journal",
-                            "Visited Links", "History", "History-journal",
-                            "Top Sites", "Top Sites-journal"
-                        )
-                        fun purgeWebViewData(dir: java.io.File?) {
-                            if (dir == null || !dir.exists() || !dir.isDirectory) return
-                            val children = dir.listFiles() ?: return
-                            for (child in children) {
-                                val name = child.name
-                                when {
-                                    child.isDirectory && (
-                                        name in purgeDirNames ||
-                                        name == "Profile" ||
-                                        name.startsWith("Profile ") ||
-                                        name.startsWith("Isolated_")
-                                    ) -> runCatching { child.deleteRecursively() }
-                                    child.isFile && name in purgeFileNames ->
-                                        runCatching { child.delete() }
-                                    child.isDirectory -> purgeWebViewData(child)
-                                }
-                            }
-                        }
-                        runCatching {
-                            context.cacheDir?.listFiles()?.forEach { child ->
-                                runCatching { child.deleteRecursively() }
-                            }
-                        }
-                        runCatching {
-                            context.codeCacheDir?.listFiles()?.forEach { child ->
-                                if (child.name.contains("webview", ignoreCase = true) ||
-                                    child.name in purgeDirNames
-                                ) {
-                                    runCatching { child.deleteRecursively() }
-                                }
-                            }
-                        }
-                        val dataRoot = context.filesDir?.parentFile
-                        if (dataRoot != null && dataRoot.exists()) {
-                            dataRoot.listFiles()?.forEach { child ->
-                                if (child.isDirectory && child.name.startsWith("app_webview")) {
-                                    purgeWebViewData(child)
-                                } else if (child.isDirectory && child.name == "databases") {
-                                    child.listFiles()?.forEach { dbFile ->
-                                        if (dbFile.name.startsWith("webview", ignoreCase = true) ||
-                                            dbFile.name.startsWith("http_auth", ignoreCase = true)
-                                        ) {
-                                            runCatching { dbFile.deleteRecursively() }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        runCatching {
-                            context.noBackupFilesDir?.listFiles()?.forEach { child ->
-                                if (child.isDirectory && child.name.startsWith("app_webview")) {
-                                    purgeWebViewData(child)
-                                }
-                            }
-                        }
-                        mainHandler.post {
-                            for (i in webViews.indices) {
-                                setTabState(i, TabLifecycleState.IDLE)
-                                updateStatus(i, "Chờ mở tab (Đã xoá sạch Data)")
-                            }
-                            isDeepClearingWebData = false
-                            onComplete?.invoke()
-                        }
+                    for (i in webViews.indices) {
+                        setTabState(i, TabLifecycleState.IDLE)
+                        updateStatus(i, "Chờ mở tab (Đã xoá sạch Data)")
                     }
-                }, 200L)
+                    isDeepClearingWebData = false
+                    onComplete?.invoke()
+                }, 150L)
             }, 200L)
         }
     }

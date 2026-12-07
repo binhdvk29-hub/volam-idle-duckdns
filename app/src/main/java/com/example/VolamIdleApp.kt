@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.ComponentCallbacks2
 import com.example.data.PreferencesManager
 import com.example.sleep.SleepWakeController
+import com.example.webview.WebViewDataPurger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -18,7 +19,9 @@ class VolamIdleApp : Application() {
     override fun onCreate() {
         super.onCreate()
         if (!isUnitTestRuntime()) {
-            SleepWakeController(this, PreferencesManager(this)).restoreIfOrphaned()
+            val prefs = PreferencesManager(this)
+            WebViewDataPurger.purgeOnAppStartIfNeeded(this, prefs)
+            SleepWakeController(this, prefs).restoreIfOrphaned()
         }
     }
 
