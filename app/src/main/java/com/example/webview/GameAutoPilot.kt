@@ -1976,39 +1976,55 @@ class GameAutoPilot(
         (document.head || document.documentElement).appendChild(st);
       }
       if (st.dataset) st.dataset.ver = '4';
-      var sel = [
-        '#modal', '#cModal', '#cfModal', '#confirmModal', '#itemModal', '#detailModal',
-        '#popup', '.popup', '.modal', '[role="dialog"]', '[aria-modal="true"]',
-        '.confirm', '[data-confirm]', '.modal-backdrop', '.modal-overlay', '.backdrop', '.overlay',
-        '.swal2-container', '.sheet', '.drawer',
-        '#u20pop', '.u20-pop', '.u20-more', '.more-menu', '[data-more-pop]',
-        '#t-inv', '#t-bag', '#t-tui', '#p-inv', '#p-bag', '#p-tui',
-        '#tab-inv', '#tab-bag', '#tab-tui', '#invTab', '#bagTab', '#tuiTab',
-        '#invPane', '#bagPane', '#tuiPane', '#invPanel', '#bagPanel',
-        '#u20inv', '#u20bagPane', '#u20tui', '#u20sheet', '#u20drawer', '#u20panel',
-        '#t-quest', '#p-quest', '#questPane', '#questTab', '#nvPane',
-        '#t-guild', '#t-bang', '#p-guild', '#p-bang', '#guildPane', '#bangPane', '#u20guildPane',
-        '[data-vlm-stealth-hide="1"]'
-      ];
-      var p1 = [], p2 = [];
-      for (var i = 0; i < sel.length; i++) {
-        p1.push('html.__vlm-stealth ' + sel[i]);
-        p1.push('html.__vlm-stealth ' + sel[i] + ' *');
-        p2.push('html.__vlm-stealth ' + sel[i]);
-      }
-      st.textContent =
-        p1.join(', ') + ' { ' +
-        '  pointer-events: none !important; ' +
-        '  transition: none !important; ' +
-        '  animation: none !important; ' +
-        '} ' +
-        p2.join(', ') + ' { ' +
-        '  opacity: 0.001 !important; ' +
-        '  z-index: -9999 !important; ' +
-        '  position: fixed !important; ' +
-        '  left: -99999px !important; ' +
-        '  top: -99999px !important; ' +
-        '}';
+        var wasU20Win = !!(document.body && document.body.classList && document.body.classList.contains('u20win'));
+        var sel = [
+          '#modal', '#cModal', '#cfModal', '#confirmModal', '#itemModal', '#detailModal',
+          '#popup', '.popup', '.modal', '[role="dialog"]', '[aria-modal="true"]',
+          '.confirm', '[data-confirm]', '.modal-backdrop', '.modal-overlay', '.backdrop', '.overlay',
+          '.swal2-container', '.sheet', '.drawer',
+          '#panel', '#u20menu', '#u20side', '#u20sb', '#u20rc', '#u20zl', '#u20bagw', '#u20rxw', '#u20ch',
+          '#mswMenu', '#u20pop', '.u20-pop', '.u20-more', '.more-menu', '[data-more-pop]',
+          '#t-log', '#t-char', '#t-skill', '#t-inv', '#t-forge', '#t-quest', '#t-more',
+          '#t-bag', '#t-tui', '#p-inv', '#p-bag', '#p-tui',
+          '#tab-inv', '#tab-bag', '#tab-tui', '#invTab', '#bagTab', '#tuiTab',
+          '#invPane', '#bagPane', '#tuiPane', '#invPanel', '#bagPanel',
+          '#u20inv', '#u20bagPane', '#u20tui', '#u20sheet', '#u20drawer', '#u20panel',
+          '#p-quest', '#questPane', '#questTab', '#nvPane',
+          '#t-guild', '#t-bang', '#p-guild', '#p-bang', '#guildPane', '#bangPane', '#u20guildPane',
+          '[data-vlm-stealth-hide="1"]'
+        ];
+        if (wasU20Win) {
+          sel = sel.filter(function (s) { return s !== '#panel'; });
+        }
+        var p1 = [], p2 = [];
+        for (var i = 0; i < sel.length; i++) {
+          p1.push('html.__vlm-stealth ' + sel[i]);
+          p1.push('html.__vlm-stealth ' + sel[i] + ' *');
+          p2.push('html.__vlm-stealth ' + sel[i]);
+        }
+        var extraPanelRule = wasU20Win ? '' : (
+          'html.__vlm-stealth body.u20.u20win #panel, ' +
+          'html.__vlm-stealth body.u20 #panel, ' +
+          'html.__vlm-stealth #panel { ' +
+          '  opacity: 0.001 !important; pointer-events: none !important; z-index: -9999 !important; ' +
+          '  position: fixed !important; left: -99999px !important; top: -99999px !important; ' +
+          '  transition: none !important; animation: none !important; ' +
+          '} '
+        );
+        st.textContent =
+          p1.join(', ') + ' { ' +
+          '  pointer-events: none !important; ' +
+          '  transition: none !important; ' +
+          '  animation: none !important; ' +
+          '} ' +
+          p2.join(', ') + ' { ' +
+          '  opacity: 0.001 !important; ' +
+          '  z-index: -9999 !important; ' +
+          '  position: fixed !important; ' +
+          '  left: -99999px !important; ' +
+          '  top: -99999px !important; ' +
+          '} ' +
+          extraPanelRule;
     } catch (e) {}
   }
 
@@ -2308,30 +2324,37 @@ class GameAutoPilot(
       window.addEventListener('touchstart', markHuman, true);
       window.addEventListener('keydown', markHuman, true);
     }
+    var closePanelIfNeeded = function (wasOpen) {
+      try {
+        if (!wasOpen && document.body && document.body.classList && document.body.classList.contains('u20win')) {
+          var wx = document.getElementById('u20wx');
+          if (wx && typeof wx.click === 'function') {
+            wx.click();
+          } else {
+            document.body.classList.remove('u20win');
+          }
+        }
+      } catch (eWp) {}
+    };
     var v622StealthRun = async function (fn) {
-      var stId = '__vlm_stealth_ui_css';
-      var stEl = document.getElementById(stId);
-      if (!stEl && document.head) {
-        stEl = document.createElement('style');
-        stEl.id = stId;
-        stEl.textContent = '#modal, #u20zl, #mswMenu { opacity: 0 !important; pointer-events: none !important; transition: none !important; }';
-        document.head.appendChild(stEl);
-      }
+      var wasU20Win = !!(document.body && document.body.classList && document.body.classList.contains('u20win'));
+      stealthObj().enter();
       try {
         return await fn();
       } finally {
         try {
           var mc = document.getElementById('mClose');
           var md = document.getElementById('modal');
-          if (md && !md.classList.contains('hidden') && mc) mc.click();
+          if (md && !md.classList.contains('hidden')) {
+            if (mc) mc.click(); else md.classList.add('hidden');
+          }
+          closePanelIfNeeded(wasU20Win);
           var zl = document.getElementById('u20zl');
           if (zl) zl.classList.add('hidden');
           var mm = document.getElementById('mswMenu');
           if (mm) mm.classList.add('hidden');
         } catch (eC) {}
-        setTimeout(function () {
-          try { var el = document.getElementById(stId); if (el) el.remove(); } catch (eR) {}
-        }, 60);
+        stealthObj().leave();
       }
     };
     var autoDismissIdleOverlays = function () {
@@ -2388,18 +2411,22 @@ class GameAutoPilot(
         var stExhausted = !allowExtras || (live ? (lbCount <= 0 || !live.lbOk) : false);
         var boatCount = (allowExtras && live) ? (live.boatLeft | 0) : 0;
         var pbConVal = (live && live.dgAvailable === false) ? 0 : undefined;
+        var dtAutoVal = live && typeof live.dtAuto === 'boolean' ? live.dtAuto : !!(dtObj.auto || s.autoDt);
+        var autoLdtVal = live && typeof live.autoLdt === 'boolean' ? live.autoLdt : !!(s.autoLdt || dtObj.autoLdt);
+        var quaState = (live && live.qua) ? { login: (live.qua.login | 0) > 0, lvms: (live.qua.lvms | 0) > 0 } : undefined;
         return {
           ok: true,
           lvl: lvNum,
           mode: dm,
-          dt: { today: today, max: maxDt, con: Math.max(0, maxDt - today), du: today >= maxDt, auto: !!(dtObj.auto || s.autoDt) },
-          autoLdt: !!(s.autoLdt || dtObj.autoLdt),
+          dt: { today: today, max: maxDt, con: Math.max(0, maxDt - today), du: today >= maxDt, auto: dtAutoVal },
+          autoLdt: autoLdtVal,
           autoSt: !!(s.autoSt),
           ldt: countItem(/lệnh bài dã tẩu|lbdt|ldt/i, 'ldt'),
           lb: lbCount,
           stDu: stExhausted,
           pldCon: boatCount,
           pbCon: pbConVal,
+          qua: quaState,
           knb: (s.knb | 0),
           fd: ((s.rw && s.rw.fd) | 0),
           dg: live ? !!live.inDg : /phó bản|dược vương|thiên bảo|hoàng lăng|boss tuần|phong lăng/i.test(stLbl),
@@ -2417,6 +2444,12 @@ class GameAutoPilot(
         if (curDom && curDom === target) {
           return { ok: true, m: target, mode: target };
         }
+        if (window.__VLM_GAME_ACTIONS__ && typeof window.__VLM_GAME_ACTIONS__.switchMode === 'function') {
+          var swRes = window.__VLM_GAME_ACTIONS__.switchMode(target);
+          if (swRes && swRes.ok) {
+            return { ok: true, m: swRes.mode || target, mode: swRes.mode || target };
+          }
+        }
         return await v622StealthRun(async function () {
         var mswBtn = document.getElementById('mswBtn');
         var mswMenu = document.getElementById('mswMenu');
@@ -2429,6 +2462,10 @@ class GameAutoPilot(
         });
       }
       if (act === 'qua') {
+        if (window.__VLM_GAME_ACTIONS__ && typeof window.__VLM_GAME_ACTIONS__.claimGifts === 'function') {
+          var gRes = await window.__VLM_GAME_ACTIONS__.claimGifts(true, true);
+          if (gRes && gRes.ok) return gRes;
+        }
         return await v622StealthRun(async function () {
         var gBtn = document.getElementById('giftBtn');
         if (!gBtn) return { ok: false, why: 'no_gift_btn' };
@@ -2455,6 +2492,10 @@ class GameAutoPilot(
         });
       }
       if (act === 'ruong') {
+        if (window.__VLM_GAME_ACTIONS__ && typeof window.__VLM_GAME_ACTIONS__.openChest === 'function') {
+          var chRes = await window.__VLM_GAME_ACTIONS__.openChest();
+          if (chRes && chRes.ok) return chRes;
+        }
         return await v622StealthRun(async function () {
         var gBtn2 = document.getElementById('giftBtn');
         if (!gBtn2) return { ok: false, why: 'no_gift_btn' };
@@ -2475,6 +2516,10 @@ class GameAutoPilot(
         });
       }
       if (act === 'troThu') {
+        if (window.__VLM_GAME_ACTIONS__ && typeof window.__VLM_GAME_ACTIONS__.setQuestHelpers === 'function') {
+          var thRes = window.__VLM_GAME_ACTIONS__.setQuestHelpers(!!arg.dt, !!arg.ldt);
+          if (thRes && thRes.ok) return thRes;
+        }
         return await v622StealthRun(async function () {
         var qTab = document.querySelector('#tabs button[data-t="quest"]');
         if (!qTab) return { ok: false, why: 'no_quest_tab' };
@@ -3329,6 +3374,7 @@ class GameAutoPilot(
   async function scanAndUseOneFromHiddenBagDom(kind) {
     if (!canRunHiddenConsumable()) return { scanned: false, used: false, reason: 'busy_or_modal' };
 
+    var wasU20WinTv = !!(document.body && document.body.classList && document.body.classList.contains('u20win'));
     lockModal(22000);
     stealthObj().enter();
     var ctx = null;
@@ -5598,7 +5644,28 @@ class GameAutoPilot(
     if (!forceNow && !ready('select_map', 8000)) return false;
     if (forceNow && !ready('select_map_force', 1500)) return false;
 
-    // Ưu tiên chuẩn v622: #u20zone -> #u20zl -> [data-za="z:a"] / .zrow[data-z="z"] (hỗ trợ đủ 39 map & Tự đổi theo cấp)
+    // Ưu tiên API JS trực tiếp trong game.js -> KHÔNG mở bảng #u20zl lên màn hình
+    if (resolvedEntry && window.__VLM_GAME_ACTIONS__ && typeof window.__VLM_GAME_ACTIONS__.selectZone === 'function') {
+      var directZ = window.__VLM_GAME_ACTIONS__.selectZone(resolvedEntry.z, resolvedEntry.a | 0, isAutoLv);
+      if (directZ && directZ.ok) {
+        var pickedZName = directZ.name || targetClean;
+        if (isAutoLv) {
+          if ((directZ.zone | 0) < resolvedEntry.z) {
+            A._autoLevelFallback = { idealZone: resolvedEntry.z, actualZone: directZ.zone | 0, at: Date.now() };
+          } else {
+            A._autoLevelFallback = null;
+          }
+        }
+        A.lastMapSelected = pickedZName;
+        A.forceMapSwitchUntil = 0;
+        note(isAutoLv
+          ? ('Tu doi map theo cap ' + autoSpec.lvl + ': ' + pickedZName)
+          : ('Da chuyen sang map Luyen Cong: ' + pickedZName));
+        return true;
+      }
+    }
+
+    // Ưu tiên chuẩn v622: #u20zone -> #u20zl -> [data-za="z:a"] / .zrow[data-z="z"] (ẩn hoàn toàn ngoài màn hình)
     var zBtn = document.getElementById('u20zone');
     if (zBtn) {
       var zl = document.getElementById('u20zl');
@@ -5607,7 +5674,7 @@ class GameAutoPilot(
       if (!mSt && document.head) {
         mSt = document.createElement('style');
         mSt.id = '__vlm_map_stealth';
-        mSt.textContent = '#u20zl { opacity: 0 !important; pointer-events: none !important; transition: none !important; }';
+        mSt.textContent = '#u20zl { opacity: 0.001 !important; pointer-events: none !important; position: fixed !important; left: -99999px !important; top: -99999px !important; z-index: -9999 !important; transition: none !important; }';
         document.head.appendChild(mSt);
       }
       try {
@@ -6115,7 +6182,18 @@ class GameAutoPilot(
 
   async function probeDungeonInQuestTab() {
     var failOut = { checked: false, exhausted: false, summary: '' };
+    var liveDg = (window.__VLM_GAME_STATE__ && typeof window.__VLM_GAME_STATE__.getLive === 'function')
+      ? window.__VLM_GAME_STATE__.getLive()
+      : null;
+    if (liveDg && typeof liveDg.dgAvailable === 'boolean') {
+      return {
+        checked: true,
+        exhausted: !liveDg.dgAvailable,
+        summary: liveDg.dgAvailable ? 'con_luot_live' : 'het_luot_live'
+      };
+    }
     if (!canRunHiddenConsumable()) return failOut;
+    var wasU20WinDg = !!(document.body && document.body.classList && document.body.classList.contains('u20win'));
 
     var isShown = function (el) { return isDomUsable(el); };
     var findQuestTabBtn = function () { return findGameNavButton('quest'); };
@@ -6229,6 +6307,11 @@ class GameAutoPilot(
           await closeModalCleanly(mdEnd);
         } else if (prevTabBtn && prevTabBtn.isConnected && prevTabBtn !== qBtn) {
           try { prevTabBtn.click(); } catch (ePr) {}
+        }
+        if (!wasU20WinDg && document.body && document.body.classList && document.body.classList.contains('u20win')) {
+          var wxDg = document.getElementById('u20wx');
+          if (wxDg) wxDg.click();
+          else document.body.classList.remove('u20win');
         }
         if (openedMoreBtnDg && openedMoreBtnDg.isConnected) {
           var popDg = document.querySelector('#u20pop, .u20-pop, .u20-more, .more-menu, [data-more-pop]');
@@ -6356,6 +6439,7 @@ class GameAutoPilot(
     var openedMoreBtn = null;
     var nvBtn = null;
 
+    var wasU20WinTbk = !!(document.body && document.body.classList && document.body.classList.contains('u20win'));
     lockModal(18000);
     stealthObj().enter();
     try {
@@ -6467,6 +6551,11 @@ class GameAutoPilot(
       await closeModalCleanly(document.getElementById('modal'));
       if (prevTabBtn && prevTabBtn.isConnected && isVis(prevTabBtn)) {
         try { prevTabBtn.click(); } catch (ePv) {}
+      }
+      if (!wasU20WinTbk && document.body && document.body.classList && document.body.classList.contains('u20win')) {
+        var wxTbk = document.getElementById('u20wx');
+        if (wxTbk) wxTbk.click();
+        else document.body.classList.remove('u20win');
       }
       if (openedMoreBtn && openedMoreBtn.isConnected) {
         try {
@@ -7192,6 +7281,7 @@ class GameAutoPilot(
     var nvBtn = null;
     var wasAlreadyOpen = !!findTbkSection();
 
+    var wasU20WinTv = !!(document.body && document.body.classList && document.body.classList.contains('u20win'));
     lockModal(22000);
     stealthObj().enter();
     try {
@@ -7351,6 +7441,11 @@ class GameAutoPilot(
         } else if (nvBtn && nvBtn.isConnected && findTbkSection()) {
           try { nvBtn.click(); } catch (eFold) {}
         }
+      }
+      if (!wasU20WinTv && document.body && document.body.classList && document.body.classList.contains('u20win')) {
+        var wxTv = document.getElementById('u20wx');
+        if (wxTv) wxTv.click();
+        else document.body.classList.remove('u20win');
       }
       if (openedMoreBtn && openedMoreBtn.isConnected) {
         try {
@@ -7612,6 +7707,7 @@ class GameAutoPilot(
       };
 
       try {
+        stealthObj().enter();
         var mBtn = findModeTriggerBtn();
         var menu = document.getElementById('mswMenu');
         var item = findModeMenuItem(true, mBtn);
@@ -7677,7 +7773,13 @@ class GameAutoPilot(
             }
           }
         }
-      } catch (eDom) {}
+      } catch (eDom) {} finally {
+        try {
+          var menuEnd = document.getElementById('mswMenu');
+          if (menuEnd && !menuEnd.classList.contains('hidden')) menuEnd.classList.add('hidden');
+        } catch (eMe) {}
+        stealthObj().leave();
+      }
       return false;
     }
     // 3. UU TIEN KHUNG GIO: 4 moc Boss Hoang Kim (12:00, 15:30, 19:30, 22:00)
@@ -8135,12 +8237,29 @@ class GameAutoPilot(
         ? window.__VLM_GAME_STATE__.getLive()
         : null;
       var wbHasWork = true;
+      var wbCanGoNow = true;
       if (liveWb && liveWb.wb) {
         var wbCap = liveWb.wbMax || 3;
-        wbHasWork = (((liveWb.lvl >= 20 || liveWb.reborn > 0) && liveWb.wb.tries < wbCap) || !!(liveWb.wb.rank && !liveWb.wb.claimed));
+        var hasClaim = !!(liveWb.wb.rank && !liveWb.wb.claimed);
+        wbCanGoNow = (typeof liveWb.wbCanChallenge === 'boolean')
+          ? liveWb.wbCanChallenge
+          : ((liveWb.lvl >= 20 || liveWb.reborn > 0) && liveWb.wb.tries < wbCap && !liveWb.inDg && !liveWb.inTower && !liveWb.dead);
+        wbHasWork = hasClaim || wbCanGoNow;
       }
       if (!wbHasWork) {
         A._wbNextMs = Date.now() + 600000;
+      } else if (window.__VLM_GAME_ACTIONS__ && typeof window.__VLM_GAME_ACTIONS__.challengeWeeklyBoss === 'function') {
+        A._wbNextMs = Date.now() + 300000;
+        var clRes = window.__VLM_GAME_ACTIONS__.claimWeeklyBoss();
+        if (clRes && clRes.claimed) {
+          note('Boss tuan: da nhan ruong tuan (hang ' + clRes.rank + ')');
+        }
+        var chWbRes = window.__VLM_GAME_ACTIONS__.challengeWeeklyBoss();
+        if (chWbRes && chWbRes.challenged) {
+          note('Boss tuan: dang vao khieu chien');
+          A._wbNextMs = Date.now() + 90000;
+          return;
+        }
       } else {
         A._wbNextMs = Date.now() + 300000;
         A.busy = true;
@@ -8148,7 +8267,7 @@ class GameAutoPilot(
         if (!wbCss && document.head) {
           wbCss = document.createElement('style');
           wbCss.id = '__vlm_wb_stealth';
-          wbCss.textContent = '#modal { opacity: 0 !important; pointer-events: none !important; }';
+          wbCss.textContent = '#modal { opacity: 0.001 !important; pointer-events: none !important; position: fixed !important; left: -99999px !important; top: -99999px !important; z-index: -9999 !important; }';
           document.head.appendChild(wbCss);
         }
         try {

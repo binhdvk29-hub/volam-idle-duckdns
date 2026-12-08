@@ -184,6 +184,28 @@ class V622PortedFeaturesTest {
         assertFalse(script.contains("__MAPS__"))
         assertTrue(script.contains("ctrlBtn"))
         assertTrue(script.contains("tu dieu khien"))
+        assertTrue(script.contains("__VLM_GAME_ACTIONS__"))
+        assertTrue(script.contains("#panel"))
+        assertTrue(script.contains("u20wx"))
+        assertTrue(script.contains("-99999px"))
+
+        val fakeGameSource = """
+            var rD = function () {};
+            var D_ = function (A) {};
+            var jd = () => (o.tgtPri === "near" ? "near" : o.tgtPri || o.bossFirst ? "hk" : "near");
+              hk: (s) => (s.goldBoss ? 2 : s.cls === "boss" ? 1 : 0),
+                  !(l.stunT > 0) && !actorActionLocked(v) &&
+                    !(hA() && !l.manTgt) &&
+                    (l.atkT <= 0 && (l.atkT = oD()))));
+        """.trimIndent()
+        val patchedGame = GameScriptInjector.patchGameScriptSource(fakeGameSource)
+        assertTrue(patchedGame.contains("window.__VLM_GAME_ACTIONS__"))
+        assertTrue(patchedGame.contains("wbCanChallenge"))
+        assertTrue(patchedGame.contains("switchMode"))
+        assertTrue(patchedGame.contains("selectZone"))
+        assertTrue(patchedGame.contains("setQuestHelpers"))
+        assertTrue(patchedGame.contains("claimWeeklyBoss"))
+        assertTrue(patchedGame.contains("challengeWeeklyBoss"))
 
         val guard = GameScriptInjector.buildAutoCombatGuardScript()
         assertTrue(guard.contains("__vlmAutoCombatGuardInstalled"))

@@ -1861,11 +1861,18 @@ class GameTabManager(
 
                         S.syncTries++;
                         window.__vlmModalLockUntil = Date.now() + 4500;
+                        var wasU20WinSync = !!(document.body && document.body.classList && document.body.classList.contains('u20win'));
                         var usedSharedStealth = !!(window.__vlmStealth && typeof window.__vlmStealth.enter === 'function');
                         if (usedSharedStealth) {
                             window.__vlmStealth.enter();
                         } else {
                             try { if (root) root.classList.add('__vlm-stealth'); } catch (eSt) {}
+                            if (!document.getElementById('__vlm_tab_stealth_css') && document.head) {
+                                var tCss = document.createElement('style');
+                                tCss.id = '__vlm_tab_stealth_css';
+                                tCss.textContent = 'html.__vlm-stealth #modal, html.__vlm-stealth #panel, html.__vlm-stealth #u20menu { opacity: 0.001 !important; pointer-events: none !important; position: fixed !important; left: -99999px !important; top: -99999px !important; z-index: -9999 !important; transition: none !important; }';
+                                document.head.appendChild(tCss);
+                            }
                         }
 
                         var finishSync = function() {
@@ -1874,7 +1881,12 @@ class GameTabManager(
                                 if (mEnd && !mEnd.classList.contains('hidden')) {
                                     var xBtn = document.getElementById('mClose');
                                     if (xBtn) xBtn.click();
-                                    else mEnd.click();
+                                    else mEnd.classList.add('hidden');
+                                }
+                                if (!wasU20WinSync && document.body && document.body.classList && document.body.classList.contains('u20win')) {
+                                    var wxBtn = document.getElementById('u20wx');
+                                    if (wxBtn) wxBtn.click();
+                                    else document.body.classList.remove('u20win');
                                 }
                             } catch (eCl) {}
                             setTimeout(function() {
@@ -1882,6 +1894,7 @@ class GameTabManager(
                                     window.__vlmStealth.leave();
                                 } else {
                                     try { if (root) root.classList.remove('__vlm-stealth'); } catch (eSt2) {}
+                                    try { var tc = document.getElementById('__vlm_tab_stealth_css'); if (tc) tc.remove(); } catch (eSt3) {}
                                 }
                                 window.__vlmModalLockUntil = 0;
                             }, 160);

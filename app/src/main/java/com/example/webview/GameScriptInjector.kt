@@ -1066,6 +1066,22 @@ window.__VLM_GAME_STATE__ = {
     }, null);
     const totalKills = safe(function () { return Number(o.totalKills) || 0; }, 0);
     const deadNow = Boolean(typeof l !== "undefined" && l && (l.deadT > 0 || l.trongThuong));
+    const wbCanChallenge = safe(function () {
+      return typeof d2 === "function" && !d2() &&
+        (o.lvl >= 20 || (typeof Q === "function" && Q().stat && Q().stat.reborn > 0)) &&
+        typeof I1 === "function" && (I1().wbTries | 0) < (typeof qe === "number" ? qe : 3);
+    }, false);
+    const qua = safe(function () {
+      if (typeof yh !== "function") return null;
+      const y = yh();
+      return { login: y.login | 0, lvms: y.lvms | 0, chest: y.chest | 0 };
+    }, null);
+    const dtAuto = Boolean(o.dt && o.dt.auto);
+    const autoLdt = o.autoLdt !== false;
+    const uiBlocking = Boolean(
+      (document.body && document.body.classList.contains("u20win")) ||
+      (document.getElementById("modal") && !document.getElementById("modal").classList.contains("hidden"))
+    );
     return {
       mode: o.mode || "farm",
       zone: curZone,
@@ -1077,6 +1093,8 @@ window.__VLM_GAME_STATE__ = {
       inSat: Boolean(typeof l !== "undefined" && l && l.sat),
       dtToday: dtToday,
       dtLimit: dtLimit,
+      dtAuto: dtAuto,
+      autoLdt: autoLdt,
       lvl: o.lvl | 0,
       reborn: reborn,
       lb: lb,
@@ -1085,6 +1103,8 @@ window.__VLM_GAME_STATE__ = {
       dgAvailable: dgAvailable,
       wb: wb,
       wbMax: wbMax,
+      wbCanChallenge: wbCanChallenge,
+      qua: qua,
       invCount: invCount,
       invMax: invMax,
       pendingTx: pendingTx,
@@ -1092,8 +1112,167 @@ window.__VLM_GAME_STATE__ = {
       enemyCount: enemyCount,
       posX: posX,
       posY: posY,
-      totalKills: totalKills
+      totalKills: totalKills,
+      uiBlocking: uiBlocking
     };
+  }
+};
+
+window.__VLM_GAME_ACTIONS__ = {
+  switchMode: function (targetMode) {
+    if (typeof o === "undefined" || !o || !o.fac || typeof rg !== "function") {
+      return { ok: false, reason: "no_fn" };
+    }
+    try {
+      rg(String(targetMode || "farm"));
+      if (typeof V === "function") V();
+      return { ok: true, mode: o.mode || "farm" };
+    } catch (err) {
+      return { ok: false, reason: String(err && err.message ? err.message : err) };
+    }
+  },
+  selectZone: function (zoneIdx, altIdx, allowFallbackDown) {
+    if (typeof o === "undefined" || !o || !o.fac || typeof On !== "function") {
+      return { ok: false, reason: "no_fn" };
+    }
+    if (typeof l !== "undefined" && l && (l.dg || l.tower)) {
+      return { ok: false, reason: "in_instance" };
+    }
+    try {
+      const zStart = Math.max(0, zoneIdx | 0);
+      const aWant = Math.max(0, altIdx | 0);
+      const isUnlocked = function (z) {
+        return typeof Wo === "function" ? !!Wo(z) : true;
+      };
+      const enterZone = function (z, a, reasonMsg) {
+        if (!isUnlocked(z)) return false;
+        if (a > 0 && typeof Un !== "undefined" && Un[z] && Un[z][a - 1] &&
+            typeof MapsEngine !== "undefined" && MapsEngine.isMapAvailable &&
+            !MapsEngine.isMapAvailable(Un[z][a - 1].id)) {
+          return false;
+        }
+        if (o.mode === "quest" || o.mode === "dg") o.mode = "farm";
+        o.autoMap = false;
+        (o.zalt || (o.zalt = {}))[z] = a;
+        const ok = !!On(z, reasonMsg, false, true);
+        if (ok) {
+          if (typeof ${'$'} === "function") ${'$'}();
+          if (typeof V === "function") V();
+        }
+        return ok;
+      };
+      if (allowFallbackDown) {
+        for (let z = zStart; z >= 0; z--) {
+          if (enterZone(z, 0, "Tự đổi map theo cấp")) {
+            const zName = (typeof k0 !== "undefined" && k0[z]) ? k0[z].n : "";
+            return { ok: true, zone: z, alt: 0, name: zName };
+          }
+        }
+        return { ok: false, reason: "no_available_zone" };
+      }
+      if (enterZone(zStart, aWant, "Chọn bãi luyện công")) {
+        return { ok: true, zone: zStart, alt: aWant };
+      }
+      return { ok: false, reason: "zone_locked_or_unavailable" };
+    } catch (err) {
+      return { ok: false, reason: String(err && err.message ? err.message : err) };
+    }
+  },
+  setQuestHelpers: function (enableDt, enableLdt) {
+    if (typeof o === "undefined" || !o || !o.fac) {
+      return { ok: false, reason: "no_char" };
+    }
+    try {
+      const bat = [];
+      if (enableDt && typeof nA === "function") {
+        const dt = nA();
+        if (dt && !dt.auto) {
+          dt.auto = true;
+          bat.push("dt");
+        }
+      }
+      if (enableLdt && o.autoLdt === false) {
+        o.autoLdt = true;
+        bat.push("ldt");
+      }
+      if (bat.length && typeof ${'$'} === "function") ${'$'}();
+      return { ok: true, bat: bat };
+    } catch (err) {
+      return { ok: false, reason: String(err && err.message ? err.message : err) };
+    }
+  },
+  claimWeeklyBoss: function () {
+    if (typeof o === "undefined" || !o || !o.fac || typeof I1 !== "function" || typeof Pu !== "function") {
+      return { ok: false, reason: "no_fn" };
+    }
+    try {
+      const r = I1();
+      if (r && r.wbRank && !r.wbClaimed) {
+        Pu();
+        return { ok: true, claimed: true, rank: r.wbRank };
+      }
+      return { ok: true, claimed: false };
+    } catch (err) {
+      return { ok: false, reason: String(err && err.message ? err.message : err) };
+    }
+  },
+  challengeWeeklyBoss: function () {
+    if (typeof o === "undefined" || !o || !o.fac || typeof d2 !== "function" || typeof wu !== "function" || typeof I1 !== "function") {
+      return { ok: false, reason: "no_fn" };
+    }
+    try {
+      const r = I1();
+      const cap = typeof qe === "number" ? qe : 3;
+      const lvlOk = o.lvl >= 20 || (typeof Q === "function" && Q().stat && Q().stat.reborn > 0);
+      if (!d2() && lvlOk && r && (r.wbTries | 0) < cap) {
+        wu();
+        return { ok: true, challenged: true };
+      }
+      return { ok: true, challenged: false };
+    } catch (err) {
+      return { ok: false, reason: String(err && err.message ? err.message : err) };
+    }
+  },
+  claimGifts: async function (wantLogin, wantLvms) {
+    if (typeof o === "undefined" || !o || !o.fac || typeof yh !== "function") {
+      return { ok: false, reason: "no_fn" };
+    }
+    try {
+      const y = yh();
+      const claimed = [];
+      if (wantLogin && (y.login | 0) > 0 && typeof Wv === "function") {
+        await Wv();
+        claimed.push("điểm danh");
+      }
+      if (wantLvms && (y.lvms | 0) > 0) {
+        if (window.localGameAuth && window.localGameStorage && typeof localRewardAction === "function") {
+          await localRewardAction("/api/reward-wallet/claim", { slot: m0, mode: "level", level: "all" });
+          claimed.push("mốc cấp");
+        } else if (typeof go === "function" && typeof gh === "function") {
+          for (const [lv] of go()) gh(lv);
+          if (typeof ${'$'} === "function") ${'$'}();
+          claimed.push("mốc cấp");
+        }
+      }
+      return { ok: true, claimed: claimed };
+    } catch (err) {
+      return { ok: false, reason: String(err && err.message ? err.message : err) };
+    }
+  },
+  openChest: async function () {
+    if (typeof o === "undefined" || !o || !o.fac || typeof yh !== "function" || typeof bh !== "function") {
+      return { ok: false, reason: "no_fn" };
+    }
+    try {
+      const y = yh();
+      if ((y.chest | 0) > 0) {
+        await bh();
+        return { ok: true, opened: 1 };
+      }
+      return { ok: true, opened: 0 };
+    } catch (err) {
+      return { ok: false, reason: String(err && err.message ? err.message : err) };
+    }
   }
 };
 
