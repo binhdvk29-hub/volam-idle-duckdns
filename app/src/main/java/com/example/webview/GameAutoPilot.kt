@@ -3995,7 +3995,16 @@ class GameAutoPilot(
 
   function isV622InGame() {
     try {
-      if (document.getElementById('sessionEndedNotice') || document.getElementById('equipmentRecoveryNotice')) return false;
+      if (document.getElementById('sessionEndedNotice') || document.getElementById('equipmentRecoveryNotice') || document.getElementById('localRewardRetry')) return false;
+      if (document.body && document.body.children) {
+        for (var rbi = document.body.children.length - 1; rbi >= 0; rbi--) {
+          var rch = document.body.children[rbi];
+          if (rch && rch.tagName === 'DIV' && rch.style && String(rch.style.zIndex) === '2147483647' && isVis(rch)) {
+            var rTxt = rch.textContent || '';
+            if (rTxt.indexOf('Giao dịch chưa xác nhận') >= 0 || rTxt.indexOf('Đang xác nhận lại giao dịch') >= 0 || rTxt.indexOf('Nhân vật đã thay đổi trong lúc nhận thưởng') >= 0) return false;
+          }
+        }
+      }
       if (window.localGameLoading && window.localGameLoading.active) return false;
       var app = document.getElementById('app');
       var loading = document.getElementById('appLoading');

@@ -70,6 +70,31 @@ object GameScriptInjector {
             } catch (e) {}
             return true;
         };
+        var __vlmFindRewardBlocker = function() {
+            var retryBtn = document.getElementById('localRewardRetry');
+            if (retryBtn && __vlmIsVisEl(retryBtn)) {
+                return { overlay: retryBtn.parentElement || retryBtn, retryBtn: retryBtn };
+            }
+            if (document.body && document.body.children) {
+                for (var bi = document.body.children.length - 1; bi >= 0; bi--) {
+                    var ch = document.body.children[bi];
+                    if (!ch || ch.tagName !== 'DIV' || !__vlmIsVisEl(ch)) continue;
+                    var zi = '';
+                    try { zi = (ch.style && ch.style.zIndex) || window.getComputedStyle(ch).zIndex || ''; } catch (eZ) {}
+                    if (String(zi) === '2147483647') {
+                        var txt = (ch.textContent || '');
+                        if (txt.indexOf('Giao dịch chưa xác nhận') >= 0 ||
+                            txt.indexOf('Đang xác nhận lại giao dịch') >= 0 ||
+                            txt.indexOf('Nhân vật đã thay đổi trong lúc nhận thưởng') >= 0 ||
+                            txt.indexOf('Save phần thưởng chưa đồng bộ') >= 0 ||
+                            txt.indexOf('Tài khoản đã đổi trong lúc nhận thưởng') >= 0) {
+                            return { overlay: ch, retryBtn: ch.querySelector ? ch.querySelector('#localRewardRetry') : null };
+                        }
+                    }
+                }
+            }
+            return null;
+        };
         var __vlmIsReallyInGame = function() {
             var app = document.getElementById('app');
             var hero = document.getElementById('heroName');
@@ -80,6 +105,7 @@ object GameScriptInjector {
             if (!app || !hero) return false;
             if (document.getElementById('sessionEndedNotice')) return false;
             if (document.getElementById('equipmentRecoveryNotice')) return false;
+            if (__vlmFindRewardBlocker()) return false;
             if (__vlmIsVisEl(loading) || __vlmIsVisEl(gate) || __vlmIsVisEl(csel) || __vlmIsVisEl(tabLock)) return false;
             if (window.localGameLoading && window.localGameLoading.active) return false;
             var sqlEl = document.getElementById('sqliteStatus');
@@ -200,6 +226,45 @@ object GameScriptInjector {
                     return "EQUIPMENT_RECOVERY_CLICKED";
                 }
                 return "EQUIPMENT_RECOVERY_WAIT";
+            }
+            var rwBlocker = __vlmFindRewardBlocker();
+            if (rwBlocker) {
+                var nowRw = Date.now();
+                if (!window.__vlmRewardBlockerSince) {
+                    window.__vlmRewardBlockerSince = nowRw;
+                    window.__vlmRewardRetryClicks = 0;
+                }
+                var elapsedRw = nowRw - window.__vlmRewardBlockerSince;
+                if (elapsedRw >= 120000) {
+                    window.__vlmRewardBlockerSince = 0;
+                    window.__vlmRewardRetryClickAt = 0;
+                    window.__vlmRewardRetryClicks = 0;
+                    if (window.AndroidBridge && window.AndroidBridge.onGameLog) {
+                        window.AndroidBridge.onGameLog(tabIdx, "⚠️ Giao dịch chưa xác nhận quá 2 phút chưa kết nối lại được — tự tải lại tab...");
+                    }
+                    if (window.AndroidBridge && window.AndroidBridge.onGameKickedDetected) {
+                        window.AndroidBridge.onGameKickedDetected(tabIdx);
+                    }
+                    try { location.reload(); } catch (eRwRel) {}
+                    return "REWARD_BLOCKER_RELOAD_2M";
+                }
+                var rwBtn = rwBlocker.retryBtn;
+                if (rwBtn && __vlmIsVisEl(rwBtn) && typeof rwBtn.click === 'function') {
+                    if (nowRw - (window.__vlmRewardRetryClickAt || 0) >= 6000) {
+                        window.__vlmRewardRetryClickAt = nowRw;
+                        window.__vlmRewardRetryClicks = (window.__vlmRewardRetryClicks || 0) + 1;
+                        if (window.AndroidBridge && window.AndroidBridge.onGameLog) {
+                            window.AndroidBridge.onGameLog(tabIdx, "🔄 Giao dịch chưa xác nhận — tự bấm [Thử xác nhận lại] (lần " + window.__vlmRewardRetryClicks + ")");
+                        }
+                        rwBtn.click();
+                        return "REWARD_BLOCKER_RETRY_CLICKED";
+                    }
+                }
+                return "REWARD_BLOCKER_WAITING";
+            } else {
+                window.__vlmRewardBlockerSince = 0;
+                window.__vlmRewardRetryClickAt = 0;
+                window.__vlmRewardRetryClicks = 0;
             }
         """.trimIndent()
     }

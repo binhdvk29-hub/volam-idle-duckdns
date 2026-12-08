@@ -204,6 +204,9 @@ class V622PortedFeaturesTest {
         assertTrue(watchdog.contains("equipmentRecoveryNotice"))
         assertTrue(watchdog.contains("Đăng nhập lại"))
         assertTrue(watchdog.contains("khôi phục trang bị"))
+        assertTrue(watchdog.contains("localRewardRetry"))
+        assertTrue(watchdog.contains("120000"))
+        assertTrue(watchdog.contains("REWARD_BLOCKER_RELOAD_2M"))
 
         val autoLogin = GameScriptInjector.buildAutoLoginStepScript(0, "user", "pass", 0)
         assertTrue(autoLogin.contains("__vlmIsReallyInGame"))
