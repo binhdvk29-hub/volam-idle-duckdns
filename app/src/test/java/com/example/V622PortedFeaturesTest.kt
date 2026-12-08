@@ -69,6 +69,7 @@ class V622PortedFeaturesTest {
         assertTrue(patched.contains("window.__VLM_GAME_BUFFS__"))
         assertTrue(patched.contains("useBuffBottle: function (itemKey)"))
         assertTrue(patched.contains("buyAndUseFromKtc: async function (itemKey, reqQty)"))
+        assertTrue(patched.contains("inCombatInstance"))
     }
 
     @Test
@@ -205,8 +206,11 @@ class V622PortedFeaturesTest {
         assertTrue(watchdog.contains("Đăng nhập lại"))
         assertTrue(watchdog.contains("khôi phục trang bị"))
         assertTrue(watchdog.contains("localRewardRetry"))
-        assertTrue(watchdog.contains("120000"))
-        assertTrue(watchdog.contains("REWARD_BLOCKER_RELOAD_2M"))
+        assertTrue(watchdog.contains("REWARD_BLOCKER_DEADLOCK_RELOAD"))
+        assertTrue(watchdog.contains("REWARD_BLOCKER_RELOAD_TIMEOUT"))
+        assertTrue(watchdog.contains("REWARD_BLOCKER_MAXED"))
+        assertTrue(watchdog.contains("__vlm_rw_reload_cnt"))
+        assertTrue(watchdog.contains("90000"))
 
         val autoLogin = GameScriptInjector.buildAutoLoginStepScript(0, "user", "pass", 0)
         assertTrue(autoLogin.contains("__vlmIsReallyInGame"))

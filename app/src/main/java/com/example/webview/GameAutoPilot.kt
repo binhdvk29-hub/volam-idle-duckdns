@@ -625,7 +625,7 @@ class GameAutoPilot(
         private const val TICK_MS = 25_000L
         private const val FULL_EVERY = 5L
         private const val SWEEP_7M_MS = 7L * 60L * 1000L
-        const val SCRIPT_VER = "vlmauto-96"
+        const val SCRIPT_VER = "vlmauto-97"
         const val KNB_NGAY_MAX = 1000
     }
 
@@ -4001,7 +4001,13 @@ class GameAutoPilot(
           var rch = document.body.children[rbi];
           if (rch && rch.tagName === 'DIV' && rch.style && String(rch.style.zIndex) === '2147483647' && isVis(rch)) {
             var rTxt = rch.textContent || '';
-            if (rTxt.indexOf('Giao dịch chưa xác nhận') >= 0 || rTxt.indexOf('Đang xác nhận lại giao dịch') >= 0 || rTxt.indexOf('Nhân vật đã thay đổi trong lúc nhận thưởng') >= 0) return false;
+            if (rTxt.indexOf('Giao dịch chưa xác nhận') >= 0 ||
+                rTxt.indexOf('Đang xác nhận lại giao dịch') >= 0 ||
+                rTxt.indexOf('Nhân vật đã thay đổi trong lúc nhận thưởng') >= 0 ||
+                rTxt.indexOf('Tài khoản, nhân vật hoặc dữ liệu đã thay đổi') >= 0 ||
+                rTxt.indexOf('Tài khoản đã đổi trong lúc nhận thưởng') >= 0 ||
+                rTxt.indexOf('Save đã thay đổi ở nơi khác') >= 0 ||
+                rTxt.indexOf('Nhân vật chưa có hồ sơ máy chủ') >= 0) return false;
           }
         }
       }
@@ -10166,6 +10172,10 @@ class GameAutoPilot(
     if (nowWall < (A.rewardsNextAt || 0)) return;
     var bridge = window.__VLM_EXTRAS__;
     if (!bridge || typeof bridge.getRewardInfo !== 'function') return;
+    if (typeof bridge.inCombatInstance === 'function' && bridge.inCombatInstance()) {
+      A.rewardsNextAt = nowWall + 30000;
+      return;
+    }
     if (bridge.busy() || isUserControlling(4000)) {
       A.rewardsNextAt = nowWall + 15000;
       return;
