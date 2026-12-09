@@ -625,7 +625,7 @@ class GameAutoPilot(
         private const val TICK_MS = 25_000L
         private const val FULL_EVERY = 5L
         private const val SWEEP_7M_MS = 7L * 60L * 1000L
-        const val SCRIPT_VER = "vlmauto-97"
+        const val SCRIPT_VER = "vlmauto-98"
         const val KNB_NGAY_MAX = 1000
     }
 
@@ -4090,6 +4090,10 @@ class GameAutoPilot(
 
   async function checkAutoUseBuffsV622() {
     if (!A.cfg.on || A.cfg.thapNeDon) return false;
+    var liveBf = (window.__VLM_GAME_STATE__ && typeof window.__VLM_GAME_STATE__.getLive === 'function')
+      ? window.__VLM_GAME_STATE__.getLive()
+      : null;
+    if (liveBf && liveBf.inWb) return false;
     var anyActive = !!(A.cfg.ttl || A.cfg.tt2 || A.cfg.qht || A.cfg.ttlMua || A.cfg.tt2Mua || A.cfg.qhtMua);
     if (!anyActive || A.buffBusy) return false;
     if (!isV622InGame()) return false;
@@ -7476,6 +7480,14 @@ class GameAutoPilot(
     return boughtTv;
   }
   async function cheDo(I) {
+    var liveTop = (window.__VLM_GAME_STATE__ && typeof window.__VLM_GAME_STATE__.getLive === 'function')
+      ? window.__VLM_GAME_STATE__.getLive()
+      : null;
+    if (liveTop && liveTop.inWb) {
+      ensureGameAutoOn(false);
+      A.antiLagStuckSince = 0;
+      return;
+    }
     var now = Date.now();
     var lv = (I.lvl | 0) > 0 ? (I.lvl | 0) : 100;
     var t = I.dt || {};
@@ -8232,75 +8244,107 @@ class GameAutoPilot(
     } catch (eHud) {}
 
     var ingame = hasRecentSt || hasHudDom;
-    if (ingame && A.cfg.wb && !A.busy && Date.now() >= (A._wbNextMs || 0)) {
-      var liveWb = (window.__VLM_GAME_STATE__ && typeof window.__VLM_GAME_STATE__.getLive === 'function')
-        ? window.__VLM_GAME_STATE__.getLive()
-        : null;
-      var wbHasWork = true;
-      var wbCanGoNow = true;
-      if (liveWb && liveWb.wb) {
-        var wbCap = liveWb.wbMax || 3;
-        var hasClaim = !!(liveWb.wb.rank && !liveWb.wb.claimed);
-        wbCanGoNow = (typeof liveWb.wbCanChallenge === 'boolean')
-          ? liveWb.wbCanChallenge
-          : ((liveWb.lvl >= 20 || liveWb.reborn > 0) && liveWb.wb.tries < wbCap && !liveWb.inDg && !liveWb.inTower && !liveWb.dead);
-        wbHasWork = hasClaim || wbCanGoNow;
+    var liveWb = (ingame && window.__VLM_GAME_STATE__ && typeof window.__VLM_GAME_STATE__.getLive === 'function')
+      ? window.__VLM_GAME_STATE__.getLive()
+      : null;
+    if (liveWb && liveWb.inWb) {
+      ensureGameAutoOn(false);
+      A.antiLagStuckSince = 0;
+      A._wbFailCount = 0;
+      if (ready('wb_fight_note', 15000)) {
+        note('Boss tuan: dang danh (' + Math.floor(liveWb.wbElapsed || 0) + '/' + Math.round(liveWb.wbLimit || 75) + 's)');
       }
-      if (!wbHasWork) {
+      return;
+    }
+    if (ingame && A.cfg.wb && !A.busy) {
+      var wbCap = (liveWb && liveWb.wbMax) || 3;
+      var hasClaim = !!(liveWb && liveWb.wb && liveWb.wb.rank && !liveWb.wb.claimed);
+      var hasTries = !!(liveWb && liveWb.wb && (liveWb.lvl >= 20 || liveWb.reborn > 0) && liveWb.wb.tries < wbCap);
+      if (liveWb && liveWb.wb && !hasClaim && !hasTries) {
+        A._wbFailCount = 0;
         A._wbNextMs = Date.now() + 600000;
-      } else if (window.__VLM_GAME_ACTIONS__ && typeof window.__VLM_GAME_ACTIONS__.challengeWeeklyBoss === 'function') {
-        A._wbNextMs = Date.now() + 300000;
-        var clRes = window.__VLM_GAME_ACTIONS__.claimWeeklyBoss();
-        if (clRes && clRes.claimed) {
-          note('Boss tuan: da nhan ruong tuan (hang ' + clRes.rank + ')');
-        }
-        var chWbRes = window.__VLM_GAME_ACTIONS__.challengeWeeklyBoss();
-        if (chWbRes && chWbRes.challenged) {
-          note('Boss tuan: dang vao khieu chien');
-          A._wbNextMs = Date.now() + 90000;
-          return;
-        }
-      } else {
-        A._wbNextMs = Date.now() + 300000;
-        A.busy = true;
-        var wbCss = document.getElementById('__vlm_wb_stealth');
-        if (!wbCss && document.head) {
-          wbCss = document.createElement('style');
-          wbCss.id = '__vlm_wb_stealth';
-          wbCss.textContent = '#modal { opacity: 0.001 !important; pointer-events: none !important; position: fixed !important; left: -99999px !important; top: -99999px !important; z-index: -9999 !important; }';
-          document.head.appendChild(wbCss);
-        }
-        try {
-          var actBtn = document.getElementById('actBtn');
-          if (actBtn) {
-            actBtn.click();
-            await new Promise(function(r) { setTimeout(r, 450); });
-            var wbTab = document.querySelector('#actTabs button[data-a="wb"]');
-            if (wbTab) {
-              wbTab.click();
-              await new Promise(function(r) { setTimeout(r, 450); });
-              var wbClaim = document.getElementById('wbClaim');
-              if (wbClaim && !wbClaim.disabled) {
-                wbClaim.click();
-                note('Boss tuan: da nhan ruong tuan');
-                await new Promise(function(r) { setTimeout(r, 350); });
-              }
-              var wbGo = document.getElementById('wbGo');
-              if (wbGo && !wbGo.disabled) {
-                wbGo.click();
-                note('Boss tuan: dang vao khieu chien');
-                A._wbNextMs = Date.now() + 90000;
-                try { var sW2 = document.getElementById('__vlm_wb_stealth'); if (sW2) sW2.remove(); } catch (eR2) {}
-                A.busy = false;
-                return;
-              }
+      } else if (Date.now() >= (A._wbNextMs || 0)) {
+        var actionsWb = window.__VLM_GAME_ACTIONS__;
+        if (hasClaim) {
+          if (actionsWb && typeof actionsWb.claimWeeklyBoss === 'function') {
+            var clRes = actionsWb.claimWeeklyBoss();
+            if (clRes && clRes.claimed) {
+              note('Boss tuan: da nhan ruong tuan (hang ' + clRes.rank + ')');
             }
-            var mClose = document.getElementById('mClose');
-            if (mClose) mClose.click();
           }
-        } catch (eWb) {}
-        finally { try { var sW = document.getElementById('__vlm_wb_stealth'); if (sW) sW.remove(); } catch (eR) {} }
-        A.busy = false;
+        }
+        if (hasTries && (!liveWb || (!liveWb.inDg && !liveWb.inBattlefield))) {
+          if (liveWb && (liveWb.dead || (liveWb.town && (liveWb.tpCd || 0) > 0))) {
+            A._wbNextMs = Date.now() + 4000;
+            return;
+          }
+          if (liveWb && liveWb.inTower) {
+            if (actionsWb && typeof actionsWb.exitTowerForWb === 'function') {
+              actionsWb.exitTowerForWb();
+              note('Boss tuan: roi Thap tam de danh du luot');
+              A._wbNextMs = Date.now() + 2500;
+              return;
+            }
+          }
+          ensureGameAutoOn(false);
+          A.antiLagStuckSince = 0;
+          if (actionsWb && typeof actionsWb.challengeWeeklyBoss === 'function') {
+            var chWbRes = actionsWb.challengeWeeklyBoss();
+            if (chWbRes && chWbRes.challenged) {
+              A._wbFailCount = 0;
+              note('Boss tuan: dang vao khieu chien (' + ((liveWb.wb.tries | 0) + 1) + '/' + wbCap + ')');
+              A._wbNextMs = Date.now() + 5000;
+              return;
+            }
+            A._wbFailCount = (A._wbFailCount || 0) + 1;
+            if (A._wbFailCount < 3) {
+              A._wbNextMs = Date.now() + 6000;
+              return;
+            }
+            A._wbNextMs = Date.now() + 300000;
+          } else {
+            A._wbNextMs = Date.now() + 300000;
+            A.busy = true;
+            var wbCss = document.getElementById('__vlm_wb_stealth');
+            if (!wbCss && document.head) {
+              wbCss = document.createElement('style');
+              wbCss.id = '__vlm_wb_stealth';
+              wbCss.textContent = '#modal { opacity: 0.001 !important; pointer-events: none !important; position: fixed !important; left: -99999px !important; top: -99999px !important; z-index: -9999 !important; }';
+              document.head.appendChild(wbCss);
+            }
+            try {
+              var actBtn = document.getElementById('actBtn');
+              if (actBtn) {
+                actBtn.click();
+                await new Promise(function(r) { setTimeout(r, 450); });
+                var wbTab = document.querySelector('#actTabs button[data-a="wb"]');
+                if (wbTab) {
+                  wbTab.click();
+                  await new Promise(function(r) { setTimeout(r, 450); });
+                  var wbClaim = document.getElementById('wbClaim');
+                  if (wbClaim && !wbClaim.disabled) {
+                    wbClaim.click();
+                    note('Boss tuan: da nhan ruong tuan');
+                    await new Promise(function(r) { setTimeout(r, 350); });
+                  }
+                  var wbGo = document.getElementById('wbGo');
+                  if (wbGo && !wbGo.disabled) {
+                    wbGo.click();
+                    note('Boss tuan: dang vao khieu chien');
+                    A._wbNextMs = Date.now() + 5000;
+                    try { var sW2 = document.getElementById('__vlm_wb_stealth'); if (sW2) sW2.remove(); } catch (eR2) {}
+                    A.busy = false;
+                    return;
+                  }
+                }
+                var mClose = document.getElementById('mClose');
+                if (mClose) mClose.click();
+              }
+            } catch (eWb) {}
+            finally { try { var sW = document.getElementById('__vlm_wb_stealth'); if (sW) sW.remove(); } catch (eR) {} }
+            A.busy = false;
+          }
+        }
       }
     }
     if (ingame) {
@@ -8491,6 +8535,14 @@ class GameAutoPilot(
       return;
     }
     if (A.busy || A.antiLagRunning || !isV622InGame()) return;
+
+    var liveAl = (window.__VLM_GAME_STATE__ && typeof window.__VLM_GAME_STATE__.getLive === 'function')
+      ? window.__VLM_GAME_STATE__.getLive()
+      : null;
+    if (liveAl && (liveAl.inWb || liveAl.inDg)) {
+      A.antiLagStuckSince = 0;
+      return;
+    }
 
     var save = readV622SaveLite();
     var townBar = document.getElementById('townBar');
@@ -10163,6 +10215,10 @@ class GameAutoPilot(
     var cfg = A.cfg;
     if (!(cfg.evChristmasCheckIn || cfg.evChristmasEscort || cfg.evChristmasBoss || cfg.evChristmasTree)) return;
     if (A.christmasBusy || window.__vlmExitingGame || !isV622InGame()) return;
+    var liveXm = (window.__VLM_GAME_STATE__ && typeof window.__VLM_GAME_STATE__.getLive === 'function')
+      ? window.__VLM_GAME_STATE__.getLive()
+      : null;
+    if (liveXm && liveXm.inWb) return;
     var nowWall = Date.now();
     if (nowWall < (A.christmasNextCheckAt || 0)) return;
     var bridge = window.__VLM_CHRISTMAS__;
@@ -10287,6 +10343,10 @@ class GameAutoPilot(
 
   async function checkRewardsAuto() {
     if (!A.cfg.autoRewards || A.rewardsBusy || window.__vlmExitingGame || !isV622InGame()) return;
+    var liveRw = (window.__VLM_GAME_STATE__ && typeof window.__VLM_GAME_STATE__.getLive === 'function')
+      ? window.__VLM_GAME_STATE__.getLive()
+      : null;
+    if (liveRw && liveRw.inWb) return;
     var nowWall = Date.now();
     if (nowWall < (A.rewardsNextAt || 0)) return;
     var bridge = window.__VLM_EXTRAS__;

@@ -1068,6 +1068,8 @@ window.__VLM_GAME_STATE__ = {
     const deadNow = Boolean(typeof l !== "undefined" && l && (l.deadT > 0 || l.trongThuong));
     const wbCanChallenge = safe(function () {
       return typeof d2 === "function" && !d2() &&
+        !(typeof l !== "undefined" && l && l.town && (l.tpCd || 0) > 0) &&
+        !(typeof l !== "undefined" && l && l.battlefield) &&
         (o.lvl >= 20 || (typeof Q === "function" && Q().stat && Q().stat.reborn > 0)) &&
         typeof I1 === "function" && (I1().wbTries | 0) < (typeof qe === "number" ? qe : 3);
     }, false);
@@ -1082,6 +1084,9 @@ window.__VLM_GAME_STATE__ = {
       (document.body && document.body.classList.contains("u20win")) ||
       (document.getElementById("modal") && !document.getElementById("modal").classList.contains("hidden"))
     );
+    const inWbNow = Boolean(typeof l !== "undefined" && l && l.dg && l.dg.kind === "wb");
+    const inBattleNow = Boolean(typeof l !== "undefined" && l && l.battlefield);
+    const tpCdNow = (typeof l !== "undefined" && l && typeof l.tpCd === "number") ? l.tpCd : 0;
     return {
       mode: o.mode || "farm",
       zone: curZone,
@@ -1089,8 +1094,13 @@ window.__VLM_GAME_STATE__ = {
       town: Boolean(typeof l !== "undefined" && l && l.town),
       dead: deadNow,
       inDg: Boolean(typeof l !== "undefined" && l && l.dg),
+      inWb: inWbNow,
+      wbElapsed: inWbNow ? (Number(l.dg.t) || 0) : 0,
+      wbLimit: inWbNow ? (Number(l.dg.limit) || 75) : 75,
       inTower: Boolean(typeof l !== "undefined" && l && l.tower),
       inSat: Boolean(typeof l !== "undefined" && l && l.sat),
+      inBattlefield: inBattleNow,
+      tpCd: tpCdNow,
       dtToday: dtToday,
       dtLimit: dtLimit,
       dtAuto: dtAuto,
@@ -1201,6 +1211,23 @@ window.__VLM_GAME_ACTIONS__ = {
       return { ok: false, reason: String(err && err.message ? err.message : err) };
     }
   },
+  exitTowerForWb: function () {
+    if (typeof o === "undefined" || !o || !o.fac) {
+      return { ok: false, reason: "no_char" };
+    }
+    try {
+      if (o.mode === "tower" && typeof rg === "function") {
+        rg("farm");
+      }
+      if (typeof l !== "undefined" && l && l.tower && typeof Cs === "function") {
+        Cs(false);
+      }
+      if (typeof V === "function") V();
+      return { ok: true, exited: !(typeof l !== "undefined" && l && l.tower) };
+    } catch (err) {
+      return { ok: false, reason: String(err && err.message ? err.message : err) };
+    }
+  },
   claimWeeklyBoss: function () {
     if (typeof o === "undefined" || !o || !o.fac || typeof I1 !== "function" || typeof Pu !== "function") {
       return { ok: false, reason: "no_fn" };
@@ -1224,7 +1251,9 @@ window.__VLM_GAME_ACTIONS__ = {
       const r = I1();
       const cap = typeof qe === "number" ? qe : 3;
       const lvlOk = o.lvl >= 20 || (typeof Q === "function" && Q().stat && Q().stat.reborn > 0);
-      if (!d2() && lvlOk && r && (r.wbTries | 0) < cap) {
+      const tpBlocked = Boolean(typeof l !== "undefined" && l && l.town && (l.tpCd || 0) > 0);
+      const inBf = Boolean(typeof l !== "undefined" && l && l.battlefield);
+      if (!d2() && !tpBlocked && !inBf && lvlOk && r && (r.wbTries | 0) < cap) {
         wu();
         return { ok: true, challenged: true };
       }
@@ -1873,6 +1902,10 @@ var __vlmRestoreScrolls = function (saved) {
                 if ((townBar && townBar.offsetParent !== null) || (live && (live.town || live.dead))) {
                     st.stillSince = 0;
                     return 'TOWN_OR_DEAD';
+                }
+                if (live && (live.inWb || live.inDg)) {
+                    st.stillSince = 0;
+                    return 'IN_WEEKLY_BOSS';
                 }
 
                 // 1. Kiem tra ban do khong hien quai

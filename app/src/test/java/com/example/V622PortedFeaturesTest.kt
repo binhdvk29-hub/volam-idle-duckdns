@@ -70,6 +70,10 @@ class V622PortedFeaturesTest {
         assertTrue(patched.contains("useBuffBottle: function (itemKey)"))
         assertTrue(patched.contains("buyAndUseFromKtc: async function (itemKey, reqQty)"))
         assertTrue(patched.contains("inCombatInstance"))
+        assertTrue(patched.contains("inWb"))
+        assertTrue(patched.contains("wbElapsed"))
+        assertTrue(patched.contains("wbLimit"))
+        assertTrue(patched.contains("exitTowerForWb"))
     }
 
     @Test
@@ -219,6 +223,7 @@ class V622PortedFeaturesTest {
         assertTrue(desync.contains("onSyncDesyncRecoveryNeeded"))
         assertTrue(desync.contains("enemyCount"))
         assertTrue(desync.contains("posX"))
+        assertTrue(desync.contains("IN_WEEKLY_BOSS"))
 
         val watchdog = GameScriptInjector.buildPeriodicWatchdogAndScanScript(1)
         assertTrue(watchdog.contains("onSyncDesyncRecoveryNeeded"))
