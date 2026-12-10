@@ -67,8 +67,8 @@ jobs:
       - name: Publish Release APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.19
-          name: "Vo Lam Idle v1.0.19"
+          tag_name: v1.0.20
+          name: "Vo Lam Idle v1.0.20"
           files: "**/app/build/outputs/apk/release/*.apk"
           make_latest: true
         env:

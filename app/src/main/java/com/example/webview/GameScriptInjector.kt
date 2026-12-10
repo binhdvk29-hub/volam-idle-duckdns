@@ -664,11 +664,13 @@ object GameScriptInjector {
         val safeKite = when (towerKiteMode.trim().lowercase()) {
             "melee" -> "melee"
             "ranged" -> "ranged"
+            "corner" -> "corner"
             "off" -> "off"
             else -> "auto"
         }
         val safeRange = when (combatRange.trim().uppercase()) {
             "MELEE" -> "MELEE"
+            "CORNER" -> "CORNER"
             "OFF" -> "OFF"
             else -> "RANGED"
         }
@@ -746,9 +748,77 @@ var __vlmDoingSatThu = () => o.mode === "quest" && !!l.sat && !l.dg && !l.tower 
         val towerKiteHelper = """
 window.__VLM_GAME_PATCHED__ = true;
 window.__VLM_TOWER_KITE_NATIVE__ = true;
+var __vlmGetTowerCorners = function () {
+  const g = typeof Z0 !== "undefined" && Z0 ? Z0.g : null;
+  const key = (typeof Z0 !== "undefined" && Z0 && Z0.key) || (g ? (g.gw + "x" + g.gh) : "default");
+  if (l.__vlmCornerCache && l.__vlmCornerCache.key === key && l.__vlmCornerCache.corners.length === 4) {
+    return l.__vlmCornerCache.corners;
+  }
+  const canPlace = (x, y) => {
+    if (typeof wt !== "function") return true;
+    return wt(x, y) && wt(x + 14, y) && wt(x - 14, y) && wt(x, y + 8) && wt(x, y - 8);
+  };
+  let corners = [];
+  if (g && g.ok && g.gw > 0 && g.gh > 0) {
+    let sumX = 0, sumY = 0, cnt = 0;
+    let minY = 1e9, maxY = -1, minX = 1e9, maxX = -1;
+    let minSum = 1e9, maxSum = -1e9, minDiff = 1e9, maxDiff = -1e9;
+    let ptT = null, ptB = null, ptL = null, ptR = null;
+    let ptTL = null, ptTR = null, ptBL = null, ptBR = null;
+    for (let r = 0; r < g.gh; r++) {
+      const rowOff = r * g.gw;
+      const y = (r + 0.5) * g.ch;
+      for (let c = 0; c < g.gw; c++) {
+        if (g.ok[rowOff + c] !== 1) continue;
+        const x = (c + 0.5) * g.cw;
+        sumX += x; sumY += y; cnt++;
+        if (y < minY) { minY = y; ptT = { x, y }; }
+        if (y > maxY) { maxY = y; ptB = { x, y }; }
+        if (x < minX) { minX = x; ptL = { x, y }; }
+        if (x > maxX) { maxX = x; ptR = { x, y }; }
+        if (x + y < minSum) { minSum = x + y; ptTL = { x, y }; }
+        if (x + y > maxSum) { maxSum = x + y; ptBR = { x, y }; }
+        if (x - y < minDiff) { minDiff = x - y; ptBL = { x, y }; }
+        if (x - y > maxDiff) { maxDiff = x - y; ptTR = { x, y }; }
+      }
+    }
+    if (cnt > 0) {
+      const cx = sumX / cnt, cy = sumY / cnt;
+      const isDiamond = ptT && ptB && ptL && ptR &&
+        Math.hypot(ptT.x - ptL.x, ptT.y - ptL.y) >= 200 &&
+        Math.hypot(ptB.x - ptR.x, ptB.y - ptR.y) >= 200 &&
+        Math.hypot(ptT.x - ptR.x, ptT.y - ptR.y) >= 200;
+      const raw = isDiamond ? [ptT, ptR, ptB, ptL] : [ptTL, ptTR, ptBR, ptBL];
+      corners = raw.filter(Boolean).map((p) => {
+        const dx = cx - p.x, dy = cy - p.y;
+        const len = Math.hypot(dx, dy) || 1;
+        const ux = dx / len, uy = dy / len;
+        for (const stepIn of [20, 32, 48, 64, 80]) {
+          const tx = p.x + ux * stepIn, ty = p.y + uy * stepIn;
+          if (canPlace(tx, ty)) return { x: Math.round(tx), y: Math.round(ty) };
+        }
+        return { x: Math.round(p.x + ux * 32), y: Math.round(p.y + uy * 32) };
+      });
+    }
+  }
+  if (corners.length < 4) {
+    const bw = (typeof O0 !== "undefined" && O0 && O0.w) || (Z0 && Z0.bounds && Z0.bounds.w) || 3584;
+    const bh = (typeof O0 !== "undefined" && O0 && O0.h) || (Z0 && Z0.bounds && Z0.bounds.h) || 3584;
+    const padX = Math.min(180, bw * 0.14), padY = Math.min(180, bh * 0.14);
+    corners = [
+      { x: Math.round(bw * 0.5), y: Math.round(padY) },
+      { x: Math.round(bw - padX), y: Math.round(bh * 0.5) },
+      { x: Math.round(bw * 0.5), y: Math.round(bh - padY) },
+      { x: Math.round(padX), y: Math.round(bh * 0.5) }
+    ];
+  }
+  l.__vlmCornerCache = { key, corners };
+  return corners;
+};
+
 var __vlmIsSafeTowerPos = function (x, y) {
-  const bw = (Z0 && Z0.bounds && Z0.bounds.w) || 3072;
-  const bh = (Z0 && Z0.bounds && Z0.bounds.h) || 3072;
+  const bw = (Z0 && Z0.bounds && Z0.bounds.w) || (typeof O0 !== "undefined" && O0 && O0.w) || 3584;
+  const bh = (Z0 && Z0.bounds && Z0.bounds.h) || (typeof O0 !== "undefined" && O0 && O0.h) || 3584;
   const padX = Math.min(175, bw * 0.14);
   const padY = Math.min(145, bh * 0.14);
   if (x < padX || x > bw - padX || y < padY + 30 || y > bh - padY) return false;
@@ -766,6 +836,63 @@ var __vlmTowerKiteStep = function (dt) {
   if (typeof Y !== "undefined" && Y.hasMovementInput && Y.hasMovementInput()) return;
 
   const live = _1().filter((e) => !e.dead && e.hp > 0);
+  if (kiteMode === "corner") {
+    const corners = __vlmGetTowerCorners();
+    if (!corners.length) return;
+    const mapKey = (typeof Z0 !== "undefined" && Z0 && Z0.key) || "tower";
+    if (l.__vlmCornerKey !== mapKey || l.__vlmCornerIdx == null || !corners[l.__vlmCornerIdx]) {
+      let bestIdx = 0;
+      let bestScore = Infinity;
+      for (let i = 0; i < corners.length; i++) {
+        const c = corners[i];
+        let sc = Math.hypot(c.x - v.x, c.y - v.y);
+        for (const e of live) {
+          if (Math.hypot(e.x - c.x, e.y - c.y) < 160) sc += 220;
+        }
+        if (sc < bestScore) {
+          bestScore = sc;
+          bestIdx = i;
+        }
+      }
+      l.__vlmCornerIdx = bestIdx;
+      l.__vlmCornerKey = mapKey;
+    }
+    const corner = corners[l.__vlmCornerIdx];
+    const distCorner = Math.hypot(corner.x - v.x, corner.y - v.y);
+    if (live.length) {
+      const mainSkillC = l.P && l.P.main;
+      const rawReachC = mainSkillC
+        ? (mainSkillC.geo && mainSkillC.geo.k === "self" ? (mainSkillC.geo.r || mainSkillC.rad) : mainSkillC.rad)
+        : 140;
+      const effSkillRC = Math.max(85, rawReachC || 180);
+      let minDC = Infinity;
+      for (const e of live) {
+        const d = q0(v, e);
+        if (d < minDC) minDC = d;
+      }
+      if (minDC > effSkillRC * 0.96 && (l.clock || 0) - (l.tgtHitT || 0) >= 4.5) {
+        return;
+      }
+    }
+    if (distCorner <= 18) {
+      l.moveTo = null;
+      return;
+    }
+    l.moveTo = null;
+    const stepC = 150 * Ra() * dt;
+    const bx = v.x, by = v.y;
+    if (typeof wa === "function") wa(v, corner.x, corner.y, stepC);
+    if (Math.hypot(v.x - bx, v.y - by) < 0.1 && typeof gt === "function") {
+      const uxC = (corner.x - v.x) / distCorner;
+      const uyC = (corner.y - v.y) / distCorner;
+      gt(v, v.x + uxC * stepC, v.y + uyC * stepC);
+    }
+    const dxC = corner.x - v.x;
+    v.face = dxC >= 0 ? 1 : -1;
+    if (typeof kn === "function" && v.act !== "at") v.dir = kn(dxC, corner.y - v.y);
+    return;
+  }
+
   if (!live.length) return;
 
   const mainSkill = l.P && l.P.main;

@@ -296,6 +296,7 @@ fun AutoConfigDialog(
                                 }
                                 val towerModes = listOf(
                                     Triple(AutoConfig.THAP_MODE_ORBIT, "Xa em ra", "auto_only_thap_mode_orbit"),
+                                    Triple(AutoConfig.THAP_MODE_CORNER, "Ôm góc", "auto_only_thap_mode_corner"),
                                     Triple(AutoConfig.THAP_MODE_NORMAL, "Bình thường", "auto_only_thap_mode_normal")
                                 )
                                 towerModes.forEach { (modeKey, modeLabel, tag) ->
@@ -581,13 +582,13 @@ AutoNumberRow(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "• Thứ tự khi tích đủ: Dã Tẩu, Sát Thủ → Phó Bản → Luyện Công (chọn map / Tự đổi theo cấp) hoặc Leo Tháp (Xa em ra / Bình thường).\n• Chỉ Leo Tháp: bỏ qua chuỗi hoạt động & dừng tự uống bình buff; vẫn nhận việc ngày nền chưa xong.",
+                                text = "• Thứ tự khi tích đủ: Dã Tẩu, Sát Thủ → Phó Bản → Luyện Công (chọn map / Tự đổi theo cấp) hoặc Leo Tháp (Xa em ra / Ôm góc / Bình thường).\n• Chỉ Leo Tháp: bỏ qua chuỗi hoạt động & dừng tự uống bình buff; vẫn nhận việc ngày nền chưa xong.",
                                 color = Color(0xFFCBD5E1),
                                 fontSize = 9.sp,
                                 modifier = Modifier.padding(top = 3.dp)
                             )
                             Text(
-                                text = "Chế độ Xa em ra né vòng tròn trực tiếp trong Leo Tháp và tự tránh góc/tường đấu trường. Ưu tiên Boss 3 tầng phân cấp Hoàng Kim > Nâu/Cam > Xanh (tự bỏ qua Boss Sát Thủ ngoài nhiệm vụ Sát Thủ).",
+                                text = "Xa em ra: né vòng tròn tránh góc/tường. Ôm góc: đứng vào 1 trong 4 góc vuông bản đồ Tháp. Ưu tiên Boss 3 tầng phân cấp Hoàng Kim > Nâu/Cam > Xanh.",
                                 color = Color(0xFF94A3B8),
                                 fontSize = 9.sp,
                                 modifier = Modifier.padding(top = 4.dp)
@@ -876,6 +877,7 @@ private fun AfterDailyActionSelector(
 
                 val modes = listOf(
                     Triple(AutoConfig.THAP_MODE_ORBIT, "Xa em ra", "auto_thap_mode_orbit"),
+                    Triple(AutoConfig.THAP_MODE_CORNER, "Ôm góc", "auto_thap_mode_corner"),
                     Triple(AutoConfig.THAP_MODE_NORMAL, "Bình thường", "auto_thap_mode_normal")
                 )
                 modes.forEach { (modeKey, modeLabel, tag) ->

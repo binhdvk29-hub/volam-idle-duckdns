@@ -185,11 +185,15 @@ data class AutoConfig(
     }
 
     fun resolvedTowerKiteMode(): String {
-        if (!hasTowerOrbitTaskEnabled() || normalizeThapAfterMode(thapAfterMode) != THAP_MODE_ORBIT) return "off"
-        return when (normalizeOrbitStyle(thapNeDonStyle)) {
-            ORBIT_MELEE -> "melee"
-            ORBIT_RANGED -> "ranged"
-            else -> "auto"
+        if (!hasTowerOrbitTaskEnabled()) return "off"
+        return when (normalizeThapAfterMode(thapAfterMode)) {
+            THAP_MODE_CORNER -> "corner"
+            THAP_MODE_ORBIT -> when (normalizeOrbitStyle(thapNeDonStyle)) {
+                ORBIT_MELEE -> "melee"
+                ORBIT_RANGED -> "ranged"
+                else -> "auto"
+            }
+            else -> "off"
         }
     }
 
@@ -197,6 +201,7 @@ data class AutoConfig(
         val kiteMode = resolvedTowerKiteMode()
         if (kiteMode == "off") return "OFF"
         return when (kiteMode) {
+            "corner" -> "CORNER"
             "melee" -> ORBIT_MELEE
             "ranged" -> ORBIT_RANGED
             else -> resolvedOrbitCombatStyle() ?: ORBIT_RANGED
@@ -218,6 +223,7 @@ data class AutoConfig(
         const val ORBIT_RANGED = "RANGED"
 
         const val THAP_MODE_ORBIT = "ORBIT"
+        const val THAP_MODE_CORNER = "CORNER"
         const val THAP_MODE_NORMAL = "NORMAL"
 
         const val TARGET_PRIO_NEAR = "near"
@@ -240,6 +246,7 @@ data class AutoConfig(
         fun normalizeThapAfterMode(raw: String?): String {
             return when (raw?.trim()?.uppercase()) {
                 THAP_MODE_ORBIT -> THAP_MODE_ORBIT
+                THAP_MODE_CORNER -> THAP_MODE_CORNER
                 else -> THAP_MODE_NORMAL
             }
         }
@@ -625,7 +632,7 @@ class GameAutoPilot(
         private const val TICK_MS = 25_000L
         private const val FULL_EVERY = 5L
         private const val SWEEP_7M_MS = 7L * 60L * 1000L
-        const val SCRIPT_VER = "vlmauto-98"
+        const val SCRIPT_VER = "vlmauto-99"
         const val KNB_NGAY_MAX = 1000
     }
 
@@ -1543,7 +1550,8 @@ class GameAutoPilot(
       if (curXmas && !prevXmas) A.christmasNextCheckAt = 0;
       if (A.cfg.autoRewards && !prevRewards) A.rewardsNextAt = 0;
       A.cfg.doAssassinBoat = A.cfg.doAssassinBoat !== false;
-      A.cfg.thapAfterMode = (String(A.cfg.thapAfterMode || '').toUpperCase().trim() === 'ORBIT') ? 'ORBIT' : 'NORMAL';
+      var rawThapMode = String(A.cfg.thapAfterMode || '').toUpperCase().trim();
+      A.cfg.thapAfterMode = (rawThapMode === 'ORBIT' || rawThapMode === 'CORNER') ? rawThapMode : 'NORMAL';
       A.cfg.thapNeDon = !!A.cfg.thapNeDon;
       A.cfg.thapNeDonStyle = normalizeOrbitStyleJs(A.cfg.thapNeDonStyle);
       A.cfg.thapMainSkill = String(A.cfg.thapMainSkill || '').trim();
@@ -1558,12 +1566,18 @@ class GameAutoPilot(
       if (A.cfg.on) window.__vlmUserManualOff = false;
       var hasTowerOrbit = !!(A.cfg.thapNeDon || (A.cfg.afterDailyEnabled && A.cfg.thap && !A.cfg.afterDailyFarm));
       var effKite = 'off';
-      if (A.cfg.on && hasTowerOrbit && A.cfg.thapAfterMode === 'ORBIT') {
-        effKite = (A.cfg.thapNeDonStyle === 'MELEE') ? 'melee' : ((A.cfg.thapNeDonStyle === 'RANGED') ? 'ranged' : 'auto');
+      if (A.cfg.on && hasTowerOrbit) {
+        if (A.cfg.thapAfterMode === 'CORNER') {
+          effKite = 'corner';
+        } else if (A.cfg.thapAfterMode === 'ORBIT') {
+          effKite = (A.cfg.thapNeDonStyle === 'MELEE') ? 'melee' : ((A.cfg.thapNeDonStyle === 'RANGED') ? 'ranged' : 'auto');
+        }
       }
       window.__VLM_TOWER_KITE__ = effKite;
       if (effKite === 'off') {
         window.__VLM_COMBAT_RANGE__ = 'OFF';
+      } else if (effKite === 'corner') {
+        window.__VLM_COMBAT_RANGE__ = 'CORNER';
       } else if (effKite === 'melee') {
         window.__VLM_COMBAT_RANGE__ = 'MELEE';
       } else if (effKite === 'ranged') {
@@ -7911,7 +7925,7 @@ class GameAutoPilot(
     var dailyDone = !dtCon && !stCon && !pldCon && !pbCon && !tbkCon;
     var afterTowerActive = !forceOnlyTower && !!(A.cfg.afterDailyEnabled && A.cfg.thap && !A.cfg.afterDailyFarm) && dailyDone;
     var afterFarmActive = !forceOnlyTower && !!(A.cfg.afterDailyEnabled && !afterTowerActive && (A.cfg.afterDailyFarm || A.cfg.farmMap)) && dailyDone;
-    var towerModeLabel = (A.cfg.thapAfterMode === 'ORBIT') ? 'Xa em ra' : 'Binh thuong';
+    var towerModeLabel = (A.cfg.thapAfterMode === 'ORBIT') ? 'Xa em ra' : ((A.cfg.thapAfterMode === 'CORNER') ? 'Om goc' : 'Binh thuong');
 
     if (forceOnlyTower && justSaved && ready('only_tower_note', 8000)) {
       var rOnly = resolveOrbitStyle();
@@ -8539,7 +8553,7 @@ class GameAutoPilot(
     var liveAl = (window.__VLM_GAME_STATE__ && typeof window.__VLM_GAME_STATE__.getLive === 'function')
       ? window.__VLM_GAME_STATE__.getLive()
       : null;
-    if (liveAl && (liveAl.inWb || liveAl.inDg)) {
+    if (liveAl && (liveAl.inWb || liveAl.inDg || (liveAl.inTower && A.cfg.thapAfterMode === 'CORNER'))) {
       A.antiLagStuckSince = 0;
       return;
     }

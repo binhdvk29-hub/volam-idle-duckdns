@@ -58,6 +58,7 @@ class V622PortedFeaturesTest {
         // 2. Tower kite & wall/corner avoidance + proper JS $1 / $5 escaping
         assertTrue(patched.contains("window.__VLM_GAME_PATCHED__ = true;"))
         assertTrue(patched.contains("window.__VLM_TOWER_KITE_NATIVE__ = true;"))
+        assertTrue(patched.contains("var __vlmGetTowerCorners = function ()"))
         assertTrue(patched.contains("var __vlmIsSafeTowerPos = function (x, y)"))
         assertTrue(patched.contains("var __vlmTowerKiteStep = function (dt)"))
         assertTrue(patched.contains("if ($1() || hA() || actorActionLocked(v)) return;"))
@@ -92,6 +93,10 @@ class V622PortedFeaturesTest {
         assertTrue(s1.contains("window.__VLM_TARGET_PRIO__ = 'boss';"))
         assertTrue(s1.contains("window.__VLM_TOWER_KITE__ = 'melee';"))
         assertTrue(s1.contains("window.__VLM_COMBAT_RANGE__ = 'MELEE';"))
+
+        val sCorner = GameScriptInjector.buildGamePatchFlagsScript("near", "corner", "CORNER")
+        assertTrue(sCorner.contains("window.__VLM_TOWER_KITE__ = 'corner';"))
+        assertTrue(sCorner.contains("window.__VLM_COMBAT_RANGE__ = 'CORNER';"))
 
         val s2 = GameScriptInjector.buildGamePatchFlagsScript("invalid", "unknown", "other")
         assertTrue(s2.contains("window.__VLM_TARGET_PRIO__ = 'near';"))
@@ -132,6 +137,8 @@ class V622PortedFeaturesTest {
         assertNotNull(AutoConfig.findMainSkill("Vi Đà Hiến Xử"))
         assertEquals(AutoConfig.ORBIT_RANGED, AutoConfig.findMainSkill("Vi Đà Hiến Xử")?.combatStyle)
         assertEquals("off", AutoConfig(thapNeDon = true, thapAfterMode = AutoConfig.THAP_MODE_NORMAL).resolvedTowerKiteMode())
+        assertEquals("corner", AutoConfig(thapNeDon = true, thapAfterMode = AutoConfig.THAP_MODE_CORNER).resolvedTowerKiteMode())
+        assertEquals("CORNER", AutoConfig(afterDailyEnabled = true, thap = true, afterDailyFarm = false, thapAfterMode = AutoConfig.THAP_MODE_CORNER).resolvedCombatRange())
         // Không bật Leo Tháp (dù thapAfterMode vẫn lưu ORBIT) -> không rò cờ né vòng tròn
         assertEquals(
             "off",
