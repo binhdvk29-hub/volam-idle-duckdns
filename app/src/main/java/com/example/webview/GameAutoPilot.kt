@@ -632,7 +632,7 @@ class GameAutoPilot(
         private const val TICK_MS = 25_000L
         private const val FULL_EVERY = 5L
         private const val SWEEP_7M_MS = 7L * 60L * 1000L
-        const val SCRIPT_VER = "vlmauto-100"
+        const val SCRIPT_VER = "vlmauto-101"
         const val KNB_NGAY_MAX = 1000
     }
 
@@ -2417,6 +2417,7 @@ class GameAutoPilot(
         var dtObj = s.dt || {};
         var today = live ? (live.dtToday | 0) : (dtObj.today | 0);
         var maxDt = (live && live.dtLimit > 0) ? (live.dtLimit | 0) : 40;
+        var dtClockReady = live ? (live.dtClockReady !== false) : true;
         var inv = Array.isArray(s.inv) ? s.inv : [];
         var countItem = function (re, miscKey) {
           var c = 0;
@@ -2433,15 +2434,19 @@ class GameAutoPilot(
         var stLbl = (document.getElementById('stageLbl')?.textContent || '').toLowerCase();
         var lvNum = (live && live.lvl > 0) ? (live.lvl | 0) : (parseInt((document.getElementById('lv')?.textContent || ''), 10) || (s.lvl | 0) || 1);
         var allowExtras = A.cfg.doAssassinBoat !== false;
+        var dtAutoVal = live && typeof live.dtAuto === 'boolean' ? live.dtAuto : !!(dtObj.auto || s.autoDt);
+        var autoLdtVal = live && typeof live.autoLdt === 'boolean' ? live.autoLdt : !!(s.autoLdt || dtObj.autoLdt);
         var ldtCount = live ? (live.ldtCount | 0) : countItem(/lệnh bài dã tẩu|lbdt|ldt/i, 'ldt');
+        var ldtUsedNow = live ? (live.ldtUsed | 0) : Math.max((dtObj.ldtDay === dtObj.day ? (dtObj.ldtUsed | 0) : 0), Math.ceil(((dtObj.extra | 0)) / 20));
+        var dtCanUseLdtNow = live ? !!live.dtCanUseLdt : (lvNum >= 20 && autoLdtVal && ldtCount > 0 && ldtUsedNow < 5 && today < 140);
+        var dtRemainingNow = live ? !!live.dtRemaining : (lvNum >= 20 && ((today < maxDt) || dtCanUseLdtNow));
         var ldtMuaNow = live ? (live.ldtMua | 0) : ((s.ldtBuy && s.ldtBuy.n) | 0);
         var ldtMaxNow = (live && live.ldtMax > 0) ? (live.ldtMax | 0) : 5;
         var lbCount = live ? (live.lb | 0) : countItem(/lệnh bài sát thủ|satthu/i, 'lb');
-        var stExhausted = !allowExtras || (live ? (lbCount <= 0 || !live.lbOk) : false);
+        var stExhausted = !allowExtras || (live ? (lbCount <= 0 || (dtClockReady && !live.lbOk)) : false);
         var boatCount = (allowExtras && live) ? (live.boatLeft | 0) : 0;
-        var pbConVal = (live && live.dgAvailable === false) ? 0 : undefined;
-        var dtAutoVal = live && typeof live.dtAuto === 'boolean' ? live.dtAuto : !!(dtObj.auto || s.autoDt);
-        var autoLdtVal = live && typeof live.autoLdt === 'boolean' ? live.autoLdt : !!(s.autoLdt || dtObj.autoLdt);
+        var dgRunsLeftNow = (live && typeof live.dgRunsLeft === 'number') ? live.dgRunsLeft : -1;
+        var pbConVal = (live && (live.dgAvailable === false || dgRunsLeftNow === 0)) ? 0 : (dgRunsLeftNow > 0 ? dgRunsLeftNow : undefined);
         var quaState = (live && live.qua) ? { login: (live.qua.login | 0) > 0, lvms: (live.qua.lvms | 0) > 0 } : undefined;
         var goldNow = live ? (Number(live.gold) || 0) : (Number(s.gold) || 0);
         var knbNow = live ? (Number(live.knb) || 0) : (s.knb | 0);
@@ -2452,18 +2457,26 @@ class GameAutoPilot(
           ok: true,
           lvl: lvNum,
           mode: dm,
-          dt: { today: today, max: maxDt, con: Math.max(0, maxDt - today), du: (today >= maxDt) && (ldtCount <= 0), auto: dtAutoVal },
+          dt: { today: today, max: maxDt, con: Math.max(0, maxDt - today), du: !dtRemainingNow, auto: dtAutoVal, clockReady: dtClockReady, canUseLdt: dtCanUseLdtNow, ldtUsed: ldtUsedNow },
           autoLdt: autoLdtVal,
           autoSt: !!(s.autoSt),
           ldt: ldtCount,
+          ldtUsed: ldtUsedNow,
+          dtCanUseLdt: dtCanUseLdtNow,
+          dtRemaining: dtRemainingNow,
+          dtClockReady: dtClockReady,
           ldtMua: ldtMuaNow,
           ldtMax: ldtMaxNow,
           gia: { ldt: 20 },
           lb: lbCount,
           lbOk: live ? !!live.lbOk : true,
+          serverAuthority: live ? !!live.serverAuthority : false,
+          assassinBudgetKnown: live ? !!live.assassinBudgetKnown : false,
+          assassinRemaining: (live && typeof live.assassinRemaining === 'number') ? live.assassinRemaining : -1,
           stDu: stExhausted,
           pldCon: boatCount,
           pbCon: pbConVal,
+          dgRunsLeft: dgRunsLeftNow,
           dgAvailable: live ? !!live.dgAvailable : true,
           qua: quaState,
           gold: goldNow,
@@ -4315,16 +4328,16 @@ class GameAutoPilot(
       dayAdd('ldtMuaDone', 1);
     }
 
-    // 0. Nếu đã đạt trần lượt hiện tại nhưng túi vẫn còn Lệnh Bài Dã Tẩu -> chủ động dùng ẩn ngay để mở thêm +20 lượt
-    if (A.cfg.dt && (I.ldt | 0) > 0) {
+    // 0. Nếu đã đạt trần lượt hiện tại và server còn cho phép dùng Lệnh Bài Dã Tẩu (used < 5 && today < 140) -> dùng ẩn ngay (+20 lượt)
+    if (A.cfg.dt && I.dtClockReady !== false && I.dtCanUseLdt === true) {
       var dtCur = I.dt || {};
       var dtMaxCur = (dtCur.max | 0) > 0 ? (dtCur.max | 0) : 40;
       if ((dtCur.today | 0) >= dtMaxCur &&
           window.__VLM_GAME_ACTIONS__ &&
           typeof window.__VLM_GAME_ACTIONS__.useDaTauTicketIfReady === 'function') {
-        var uRes = window.__VLM_GAME_ACTIONS__.useDaTauTicketIfReady();
+        var uRes = await window.__VLM_GAME_ACTIONS__.useDaTauTicketIfReady();
         if (uRes && uRes.used) {
-          note('dùng ẩn Lệnh Bài Dã Tẩu (+20 lượt: ' + (uRes.today | 0) + '/' + (uRes.limit | 0) + ')');
+          note('dùng ẩn Lệnh Bài Dã Tẩu (+20 lượt: ' + (uRes.today | 0) + '/' + (uRes.limit | 0) + ', đã dùng ' + (uRes.ldtUsed | 0) + '/5)');
           var Iu = await info();
           if (Iu) I = Iu;
         }
@@ -7620,7 +7633,14 @@ class GameAutoPilot(
     var inTowerRightNow = !!(I.tower || (A.st && A.st.noi === 'thap') || isInTowerNow());
     updateTowerTelemetry(now, I, inTowerRightNow);
 
-    // 1. Theo dõi tiến triển Dã Tẩu (KHÔNG bao giờ bỏ qua Dã Tẩu để nhảy vào Tháp khi chưa xong) & Phó Bản
+    if (I.dtClockReady === false) {
+      if (ready('dt_clock_wait', 30000)) {
+        note('Đang chờ đồng bộ giờ máy chủ Dã Tẩu (/api/time) — tạm giữ nguyên trạng thái');
+      }
+      return;
+    }
+
+    // 1. Theo dõi tiến triển Dã Tẩu (bám sát giới hạn server: max 140 lượt & max 5 LĐT/ngày) & Phó Bản
     var dtToday = (t.today | 0);
     var dtMaxCur = (t.max | 0) > 0 ? (t.max | 0) : 40;
     if (dtToday !== A.dtLastToday) {
@@ -7632,19 +7652,24 @@ class GameAutoPilot(
     }
     var stFresh = !!(A.st && (now - A.stT < 20000));
     var ldtInBag = (I.ldt | 0);
+    var ldtUsedToday = (I.ldtUsed | 0);
+    var dtCanUseLdt = (typeof I.dtCanUseLdt === 'boolean')
+      ? I.dtCanUseLdt
+      : (lv >= 20 && I.autoLdt !== false && ldtInBag > 0 && ldtUsedToday < 5 && dtToday < 140);
     var dtDoneByApi = !!(
-      (dtToday >= dtMaxCur && ldtInBag <= 0) &&
-      (t.du !== false)
+      dtToday >= 140 ||
+      (dtToday >= dtMaxCur && !dtCanUseLdt) ||
+      (t.du === true && !dtCanUseLdt)
     );
     delete A.cool.dt_stall_skip;
     A.dtLastLdt = ldtInBag;
     if (A.cfg.dt && !dtDoneByApi && mode === 'quest' && !I.sat && !I.dg && !I.dead) {
       if (!A.dtQuestSince) A.dtQuestSince = now;
       else if (now - A.dtQuestSince > 4 * 60000) {
-        if (dtToday >= dtMaxCur && ldtInBag > 0 &&
+        if (dtToday >= dtMaxCur && dtCanUseLdt &&
             window.__VLM_GAME_ACTIONS__ &&
             typeof window.__VLM_GAME_ACTIONS__.useDaTauTicketIfReady === 'function') {
-          var uHeal = window.__VLM_GAME_ACTIONS__.useDaTauTicketIfReady();
+          var uHeal = await window.__VLM_GAME_ACTIONS__.useDaTauTicketIfReady();
           if (uHeal && uHeal.used) {
             note('[Dã Tẩu] Tự dùng Lệnh Bài Dã Tẩu (+20 lượt) khi chạm trần ' + dtToday + '/' + dtMaxCur);
           }
@@ -7654,7 +7679,7 @@ class GameAutoPilot(
         }
         ensureGameAutoOn(true);
         A.dtQuestSince = now;
-        note('Dã Tẩu chưa xong (' + dtToday + '/' + dtMaxCur + ', LBDT=' + ldtInBag + ') -> giữ Nhiệm Vụ & kích hoạt lại tự động (không vào Tháp)');
+        note('Dã Tẩu chưa xong (' + dtToday + '/' + dtMaxCur + ', LBDT=' + ldtInBag + ', dùng=' + ldtUsedToday + '/5) -> giữ Nhiệm Vụ & kích hoạt lại tự động');
       }
     } else {
       A.dtQuestSince = 0;
@@ -7993,17 +8018,18 @@ class GameAutoPilot(
         }
       }
       if (!forceOnlyTower) {
-        if (A.cfg.pb && pbXong() && !pbOver3h && I.dgAvailable === true) {
+        if (A.cfg.pb && pbXong() && !pbOver3h && I.dgAvailable === true && (typeof I.dgRunsLeft !== 'number' || I.dgRunsLeft !== 0)) {
           dayClear('pbx');
           note('quét 2p: phát hiện Phó Bản vẫn còn lượt -> gỡ cờ xong để chạy tiếp');
         }
-        if (A.cfg.st && (A.cfg.doAssassinBoat !== false) && stXong() && lv >= 20 && (I.lb | 0) > 0 && I.lbOk === true) {
+        if (A.cfg.st && (A.cfg.doAssassinBoat !== false) && stXong() && lv >= 20 && (I.lb | 0) > 0 && I.lbOk === true &&
+            (!I.serverAuthority || (I.assassinBudgetKnown && I.assassinRemaining > 0))) {
           dayClear('stx');
           note('quét 2p: phát hiện vẫn còn lượt Sát Thủ & Lệnh Bài -> gỡ cờ bỏ qua');
         }
-        var hasMissedDt = !!(A.cfg.dt && lv >= 20 && !dtDoneByApi && ((t.today | 0) < dtMaxCur || (I.ldt | 0) > 0));
+        var hasMissedDt = !!(A.cfg.dt && lv >= 20 && !dtDoneByApi && ((t.today | 0) < dtMaxCur || dtCanUseLdt));
         var hasMissedPb = !!(A.cfg.pb && !pbXong() && !pbOver3h);
-        var hasMissedSt = !!(A.cfg.st && (A.cfg.doAssassinBoat !== false) && lv >= 20 && (I.lb | 0) > 0 && !stXong());
+        var hasMissedSt = !!(A.cfg.st && (A.cfg.doAssassinBoat !== false) && lv >= 20 && (I.lb | 0) > 0 && !stXong() && I.lbOk !== false);
         if ((hasMissedDt || hasMissedPb || hasMissedSt) && (inTowerRightNow || mode === 'tower' || mode === 'farm')) {
           towerLockSet(false);
           delete A.cool.mode_quest;
@@ -8025,27 +8051,36 @@ class GameAutoPilot(
     var dtMax = (t.max | 0) > 0 ? (t.max | 0) : 40;
     var hasDtInfo = !!(I && I.ok && !I._fallback && I.dt);
     var dtCon = hasDtInfo && A.cfg.dt && lv >= 20 && !dtDoneByApi &&
-      ((t.today | 0) < dtMax || (I.ldt | 0) > 0);
+      ((t.today | 0) < dtMax || dtCanUseLdt);
 
+    var stSkipWait = !!(A.cool.st_wait_sync && now < A.cool.st_wait_sync);
     var stHetApi = !!(I.stDu || I.satDu ||
+      (I.serverAuthority && I.assassinBudgetKnown && I.assassinRemaining <= 0) ||
       (typeof I.stCon === 'number' && I.stCon <= 0) ||
       (typeof I.satCon === 'number' && I.satCon <= 0));
     if (stHetApi && !stXong()) dayAdd('stx', 1);
-    if (I.sat || (typeof A.stLastLb === 'number' && (I.lb | 0) < A.stLastLb)) {
+    if (I.sat || (typeof A.stLastLb === 'number' && (I.lb | 0) < A.stLastLb) || (I.serverAuthority && I.assassinBudgetKnown && I.assassinRemaining > 0)) {
       A.stIdleSince = 0;
+      delete A.cool.st_wait_sync;
     }
     A.stLastLb = (I.lb | 0);
-    if (A.cfg.st && lv >= 20 && (I.lb | 0) > 0 && !stXong() && !dtCon && mode === 'quest' && !I.sat && !I.dg && !I.dead && I.lbOk !== true) {
+    if (A.cfg.st && lv >= 20 && (I.lb | 0) > 0 && !stXong() && !stSkipWait && !dtCon && mode === 'quest' && !I.sat && !I.dg && !I.dead &&
+        (!I.serverAuthority || !I.assassinBudgetKnown || I.lbOk !== true)) {
       if (!A.stIdleSince) A.stIdleSince = now;
       else if (now - A.stIdleSince > 45000) {
-        dayAdd('stx', 1);
         A.stIdleSince = 0;
-        note('Sat Thu khong goi them duoc (da het luot hom nay) -> bo qua toi 00:00, chuyen tiep hoat dong');
+        if (I.serverAuthority && !I.assassinBudgetKnown) {
+          A.cool.st_wait_sync = now + 5 * 60000;
+          note('Sát Thủ: chờ máy chủ đồng bộ hạn mức (tạm chuyển tiếp 5p để không kẹt Nhiệm Vụ)');
+        } else {
+          dayAdd('stx', 1);
+          note('Sat Thu khong goi them duoc (da het luot hom nay) -> bo qua toi 00:00, chuyen tiep hoat dong');
+        }
       }
     } else {
       A.stIdleSince = 0;
     }
-    var stCon = (A.cfg.doAssassinBoat !== false) && A.cfg.st && lv >= 20 && (I.lb | 0) > 0 && !stXong();
+    var stCon = (A.cfg.doAssassinBoat !== false) && A.cfg.st && lv >= 20 && (I.lb | 0) > 0 && !stXong() && !stSkipWait && (I.lbOk !== false);
 
     var onBoatNow = !!(stFresh && A.st.noi === 'thuyen');
     var pldSkipped = !!(A.cool.pld_skip && now < A.cool.pld_skip);
@@ -8263,6 +8298,12 @@ class GameAutoPilot(
         prevSet(null);
         note('hoàn tất tự động: trở về trạng thái ban đầu (' + MODE_VI[prev] + ')');
       }
+    } else if (!want && dailyDone && !forceOnlyTower && (mode === 'quest' || mode === 'dg')) {
+      if (I.dg || I.sat || I.dead || !ranh() || !ready('mode_finish_farm', 8000)) return;
+      if (await switchMode('farm')) {
+        prevSet(null);
+        note('Đã xong toàn bộ hoạt động trong ngày → tự chuyển về Luyện Công');
+      }
     } else if (!want && prev && mode === prev) {
       prevSet(null);
     }
@@ -8339,8 +8380,9 @@ class GameAutoPilot(
 
     if (A.cfg.dt && lv >= 20) {
       var t = (I && I.dt) || {};
-      var dtMax = (t.max | 0) > 0 ? (t.max | 0) : 140;
-      var dtCon = !!(I && I.ok && I.dt) && ((t.today | 0) < dtMax || (I.ldt | 0) > 0);
+      var dtMax = (t.max | 0) > 0 ? (t.max | 0) : 40;
+      var dtCanUseLdtRep = !!(I && I.dtCanUseLdt);
+      var dtCon = !!(I && I.ok && I.dt) && ((t.today | 0) < 140) && ((t.today | 0) < dtMax || dtCanUseLdtRep);
       if (dtCon) acts.push('DaTau(' + (t.today | 0) + '/' + dtMax + ')');
       else if (I && I.ok && I.dt) done.push('DaTau');
     }
@@ -8615,7 +8657,8 @@ class GameAutoPilot(
         syncDailyDoneFlags(Iafter);
         var dtA = Iafter.dt || {};
         var lvA = (Iafter.lvl | 0) > 0 ? (Iafter.lvl | 0) : 100;
-        var dtDoneA = !((A.cfg.dt && lvA >= 20 && !Iafter._fallback && ((dtA.today | 0) < ((dtA.max | 0) > 0 ? (dtA.max | 0) : 40) || (Iafter.ldt | 0) > 0)));
+        var dtCanUseLdtA = !!(Iafter && Iafter.dtCanUseLdt);
+        var dtDoneA = !((A.cfg.dt && lvA >= 20 && !Iafter._fallback && ((dtA.today | 0) < 140) && ((dtA.today | 0) < ((dtA.max | 0) > 0 ? (dtA.max | 0) : 40) || dtCanUseLdtA)));
         var stDoneA = stXong() || !((A.cfg.doAssassinBoat !== false) && A.cfg.st && lvA >= 20 && (Iafter.lb | 0) > 0);
         var pbDoneA = !(A.cfg.pb && !pbXong());
         var tbkDoneA = !(A.cfg.tbk && !tbkXong() && !(A.cool.tbk_skip_err && Date.now() < A.cool.tbk_skip_err));
