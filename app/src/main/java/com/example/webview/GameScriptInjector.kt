@@ -1207,6 +1207,14 @@ window.__VLM_GAME_STATE__ = {
     }, null);
     const dtAuto = Boolean(o.dt && o.dt.auto);
     const autoLdt = o.autoLdt !== false;
+    const ldtCount = safe(function () { return typeof N === "function" ? (N("misc", "ldt") | 0) : 0; }, 0);
+    const ldtMua = safe(function () { return typeof C4 === "function" ? (C4().n | 0) : 0; }, 0);
+    const ldtMax = safe(function () { return typeof S4 === "number" ? (S4 | 0) : 5; }, 5);
+    const knbBoughtToday = safe(function () { return typeof Ji === "function" ? (Ji().n | 0) : 0; }, 0);
+    const knbDailyLimit = safe(function () { return typeof q7 === "number" ? (q7 | 0) : 1000; }, 1000);
+    const goldNow = safe(function () { return Number(o.gold) || 0; }, 0);
+    const knbNow = safe(function () { return Number(o.knb) || 0; }, 0);
+    const knbkNow = safe(function () { return Number(o.knbk) || 0; }, 0);
     const uiBlocking = Boolean(
       (document.body && document.body.classList.contains("u20win")) ||
       (document.getElementById("modal") && !document.getElementById("modal").classList.contains("hidden"))
@@ -1230,8 +1238,17 @@ window.__VLM_GAME_STATE__ = {
       tpCd: tpCdNow,
       dtToday: dtToday,
       dtLimit: dtLimit,
+      dtCon: Math.max(0, dtLimit - dtToday),
       dtAuto: dtAuto,
       autoLdt: autoLdt,
+      ldtCount: ldtCount,
+      ldtMua: ldtMua,
+      ldtMax: ldtMax,
+      gold: goldNow,
+      knb: knbNow,
+      knbk: knbkNow,
+      knbBoughtToday: knbBoughtToday,
+      knbDailyLimit: knbDailyLimit,
       lvl: o.lvl | 0,
       reborn: reborn,
       lb: lb,
@@ -1428,6 +1445,134 @@ window.__VLM_GAME_ACTIONS__ = {
       return { ok: true, opened: 0 };
     } catch (err) {
       return { ok: false, reason: String(err && err.message ? err.message : err) };
+    }
+  },
+  useDaTauTicketIfReady: function () {
+    if (typeof o === "undefined" || !o || !o.fac || typeof nA !== "function" || typeof Qe !== "function" || typeof N !== "function" || typeof f2 !== "function") {
+      return { ok: false, reason: "no_fn" };
+    }
+    try {
+      if ((typeof localRewardBusy !== "undefined" && localRewardBusy) ||
+          (typeof localRewardPending === "function" && localRewardPending())) {
+        return { ok: false, reason: "busy" };
+      }
+      const minLv = typeof kA === "number" ? kA : 20;
+      if ((o.lvl | 0) < minLv) return { ok: false, reason: "low_lvl" };
+      const dt = nA();
+      const ldtNow = N("misc", "ldt") | 0;
+      const beforeLim = Qe();
+      if ((dt.today | 0) < beforeLim || ldtNow <= 0) {
+        return { ok: true, used: false, today: dt.today | 0, limit: beforeLim, ldt: ldtNow };
+      }
+      const used = Boolean(f2(true));
+      return {
+        ok: true,
+        used: used,
+        today: dt.today | 0,
+        limit: Qe(),
+        ldt: N("misc", "ldt") | 0
+      };
+    } catch (err) {
+      return { ok: false, reason: String(err && err.message ? err.message : err) };
+    }
+  },
+  buyKtcItem: async function (itemKey, reqQty) {
+    if (typeof o === "undefined" || !o || !o.fac || typeof J0 === "undefined" || typeof Ba !== "function") {
+      return { ok: false, reason: "no_fn" };
+    }
+    if (window.__vlmKtcBuyBusy) return { ok: false, reason: "busy" };
+    if ((typeof localRewardBusy !== "undefined" && localRewardBusy) ||
+        (typeof localRewardPending === "function" && localRewardPending())) {
+      return { ok: false, reason: "reward_busy" };
+    }
+    const key = String(itemKey || "");
+    const entry = J0.find(function (x) { return x && x.k === key; });
+    if (!entry) return { ok: false, reason: "not_found" };
+    const want = Math.max(1, Math.min(100, Math.floor(Number(reqQty) || 1)));
+    let maxCan = want;
+    if (entry.knb > 0) {
+      maxCan = Math.min(maxCan, Math.floor((Number(o.knb) || 0) / entry.knb));
+    } else if (entry.gold > 0) {
+      maxCan = Math.min(maxCan, Math.floor((Number(o.gold) || 0) / entry.gold));
+    }
+    if (key === "ldt" && typeof S4 === "number" && typeof C4 === "function") {
+      maxCan = Math.min(maxCan, Math.max(0, (S4 | 0) - (C4().n | 0)));
+    }
+    if (maxCan <= 0) return { ok: false, reason: "limit_or_currency", n: 0 };
+    window.__vlmKtcBuyBusy = true;
+    try {
+      const prevLdt = typeof N === "function" && key === "ldt" ? (N("misc", "ldt") | 0) : 0;
+      const res = await Ba(key, maxCan);
+      if (res === false || res === 0) return { ok: false, reason: "rejected", n: 0 };
+      const afterLdt = typeof N === "function" && key === "ldt" ? (N("misc", "ldt") | 0) : 0;
+      const bought = typeof res === "number" ? res : (key === "ldt" && afterLdt > prevLdt ? (afterLdt - prevLdt) : maxCan);
+      return {
+        ok: bought > 0,
+        n: bought,
+        ldt: afterLdt,
+        ldtMua: typeof C4 === "function" ? (C4().n | 0) : 0
+      };
+    } catch (err) {
+      return { ok: false, reason: String(err && err.message ? err.message : err), n: 0 };
+    } finally {
+      window.__vlmKtcBuyBusy = false;
+    }
+  },
+  getKnbStatus: async function () {
+    if (typeof o === "undefined" || !o || !o.fac) {
+      return { ok: false, reason: "no_char" };
+    }
+    const price = typeof ${'$'}4 === "number" ? ${'$'}4 : 100000;
+    let gold = Number(o.gold) || 0;
+    let knb = Number(o.knb) || 0;
+    let used = typeof Ji === "function" ? (Ji().n | 0) : 0;
+    let limit = typeof q7 === "number" ? (q7 | 0) : 1000;
+    if (window.localGameAuth && typeof localTradeApi === "function" && typeof m0 === "number") {
+      try {
+        const res = await localTradeApi("/api/gold/exchange?slot=" + m0);
+        if (res && typeof res === "object") {
+          if (typeof res.gold === "number") gold = res.gold;
+          if (typeof res.balance === "number") knb = res.balance;
+          if (typeof res.used === "number") used = res.used | 0;
+          if (typeof res.limit === "number") limit = res.limit | 0;
+        }
+      } catch (_) {}
+    }
+    return { ok: true, gold: gold, knb: knb, used: used, limit: limit, price: price };
+  },
+  buyKnbBatch: async function (amount) {
+    if (typeof o === "undefined" || !o || !o.fac || typeof Ba !== "function") {
+      return { ok: false, reason: "no_fn" };
+    }
+    if (window.__vlmKnbBuyBusy) return { ok: false, reason: "busy" };
+    if ((typeof localRewardBusy !== "undefined" && localRewardBusy) ||
+        (typeof localRewardPending === "function" && localRewardPending())) {
+      return { ok: false, reason: "reward_busy" };
+    }
+    const limit = typeof q7 === "number" ? (q7 | 0) : 1000;
+    const amt = Math.max(1, Math.min(limit, Math.floor(Number(amount) || 0)));
+    const price = typeof ${'$'}4 === "number" ? ${'$'}4 : 100000;
+    if ((Number(o.gold) || 0) < amt * price) {
+      return { ok: false, reason: "not_enough_gold", gold: Number(o.gold) || 0 };
+    }
+    window.__vlmKnbBuyBusy = true;
+    try {
+      const beforeUsed = typeof Ji === "function" ? (Ji().n | 0) : 0;
+      const beforeKnb = Number(o.knb) || 0;
+      const res = await Ba("knb", amt);
+      if (!res || (typeof res === "number" && res <= 0)) {
+        return { ok: false, reason: "failed", bought: 0 };
+      }
+      const used = (res && typeof res.used === "number") ? (res.used | 0) : (typeof Ji === "function" ? (Ji().n | 0) : (beforeUsed + amt));
+      const srvLimit = (res && typeof res.limit === "number") ? (res.limit | 0) : limit;
+      const gold = (res && typeof res.gold === "number") ? res.gold : (Number(o.gold) || 0);
+      const knb = (res && typeof res.balance === "number") ? res.balance : (Number(o.knb) || 0);
+      const bought = (res && typeof res.amount === "number") ? (res.amount | 0) : Math.max(0, Math.min(amt, used - beforeUsed || knb - beforeKnb || amt));
+      return { ok: bought > 0, bought: bought, used: used, limit: srvLimit, gold: gold, knb: knb };
+    } catch (err) {
+      return { ok: false, reason: String(err && err.message ? err.message : err), bought: 0 };
+    } finally {
+      window.__vlmKnbBuyBusy = false;
     }
   }
 };

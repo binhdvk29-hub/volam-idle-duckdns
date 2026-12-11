@@ -199,6 +199,11 @@ class V622PortedFeaturesTest {
         assertTrue(script.contains("#panel"))
         assertTrue(script.contains("u20wx"))
         assertTrue(script.contains("-99999px"))
+        assertTrue(script.contains("var KNB_GIA = 1e5"))
+        assertTrue(script.contains("buyKnbBatch"))
+        assertTrue(script.contains("useDaTauTicketIfReady"))
+        assertFalse(script.contains("data-ktc10=\"knb\""))
+        assertFalse(script.contains("var dtStalled30m = !!"))
 
         val fakeGameSource = """
             var rD = function () {};
@@ -217,6 +222,10 @@ class V622PortedFeaturesTest {
         assertTrue(patchedGame.contains("setQuestHelpers"))
         assertTrue(patchedGame.contains("claimWeeklyBoss"))
         assertTrue(patchedGame.contains("challengeWeeklyBoss"))
+        assertTrue(patchedGame.contains("useDaTauTicketIfReady"))
+        assertTrue(patchedGame.contains("buyKtcItem"))
+        assertTrue(patchedGame.contains("getKnbStatus"))
+        assertTrue(patchedGame.contains("buyKnbBatch"))
 
         val guard = GameScriptInjector.buildAutoCombatGuardScript()
         assertTrue(guard.contains("__vlmAutoCombatGuardInstalled"))
