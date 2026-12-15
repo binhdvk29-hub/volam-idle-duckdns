@@ -649,6 +649,7 @@ class GameTabManager(
                     if (_isSystemRunning.value) {
                         val account = prefs.getAccount(tabIndex)
                         if (account.username.isNotBlank() && account.password.isNotBlank()) {
+                            lastLoginStepAtMs[tabIndex] = System.currentTimeMillis() + 900L
                             mainHandler.postDelayed({
                                 if (_isSystemRunning.value && isTabActive[tabIndex]) {
                                     val currentStats = _characterStatsList.value.getOrNull(tabIndex)
@@ -670,7 +671,7 @@ class GameTabManager(
                     }
                     if (lastMainFrameError[tabIndex] == null) {
                         view?.evaluateJavascript(
-                            "(function(){try{if(document.getElementById('game'))return'';var t=(document.title||'')+' '+((document.body&&document.body.innerText)||'').slice(0,300);return /bảo trì|maintenance|service unavailable|503/i.test(t)?'MAINT':'';}catch(e){return'';}})()"
+                            "(function(){try{if(document.getElementById('game'))return'';var t=(document.title||'')+' '+((document.body&&document.body.innerText)||'').slice(0,300);return /bảo trì|maintenance|502|503|504|bad gateway|service unavailable/i.test(t)?'MAINT':'';}catch(e){return'';}})()"
                         ) { res ->
                             if (res?.contains("MAINT") == true) {
                                 scheduleMaintenanceReload(view, "Máy chủ đang bảo trì — tự tải lại sau 45s")

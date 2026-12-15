@@ -635,7 +635,7 @@ class GameAutoPilot(
         private const val TICK_MS = 25_000L
         private const val FULL_EVERY = 5L
         private const val SWEEP_7M_MS = 7L * 60L * 1000L
-        const val SCRIPT_VER = "vlmauto-103"
+        const val SCRIPT_VER = "vlmauto-104"
         const val KNB_NGAY_MAX = 1000
     }
 
@@ -1176,6 +1176,9 @@ class GameAutoPilot(
   var A = {
     cfg: Object.assign({}, DEF, CFG0 || {}),
     busy: false,
+    txBusy: false,
+    txCooldownUntil: 0,
+    assistRunning: false,
     buffBusy: false,
     christmasBusy: false,
     christmasNextCheckAt: 0,
@@ -1243,6 +1246,32 @@ class GameAutoPilot(
     if (na.indexOf('hoang kim mon phai') >= 0 || /\bhkmp\b/.test(na)) return true;
     if (na.indexOf('can khon') >= 0 || na.indexOf('vo danh') >= 0 || na.indexOf('than ma') >= 0) return true;
     return false;
+  }
+
+  function isGameTxBusy() {
+    try {
+      if (typeof localRewardBusy !== 'undefined' && localRewardBusy) return true;
+      if (typeof localRewardPending === 'function' && localRewardPending()) return true;
+      if (window.localGameStorage && window.localGameStorage.frozen) return true;
+      if (typeof localEquipmentJobs !== 'undefined' && localEquipmentJobs && localEquipmentJobs.size > 0) return true;
+      if (typeof localProgressionPointsQueue !== 'undefined' && localProgressionPointsQueue &&
+          localProgressionPointsQueue.entries && localProgressionPointsQueue.entries.length > 0) return true;
+    } catch (eTx) {
+      return true;
+    }
+    return false;
+  }
+
+  async function runWithTxLock(fn, cooldownMs) {
+    var cd = (cooldownMs | 0) > 0 ? (cooldownMs | 0) : 2500;
+    if (A.txBusy || Date.now() < (A.txCooldownUntil || 0) || isGameTxBusy()) return null;
+    A.txBusy = true;
+    try {
+      return await fn();
+    } finally {
+      A.txBusy = false;
+      A.txCooldownUntil = Date.now() + cd;
+    }
   }
 
   function buildCoalescedLogText(rawText, dupCount) {
@@ -4216,9 +4245,12 @@ class GameAutoPilot(
         }
 
         if (s.autoBuy && typeof bridge.buyAndUseFromKtc === 'function') {
+          if (isGameTxBusy() || A.txBusy || Date.now() < (A.txCooldownUntil || 0)) return false;
           if (now - (A.lastBuffBuyAt[s.itemKey] || 0) < 15000) continue;
           A.lastBuffBuyAt[s.itemKey] = now;
-          var buyRes = await bridge.buyAndUseFromKtc(s.itemKey, s.buyQty);
+          var buyRes = await runWithTxLock(function () {
+            return bridge.buyAndUseFromKtc(s.itemKey, s.buyQty);
+          }, 3000);
           if (buyRes && buyRes.ok) {
             if (s.itemKey === 'qht') {
               dayAdd('qht', buyRes.bought || 1);
@@ -4336,9 +4368,12 @@ class GameAutoPilot(
       var dtCur = I.dt || {};
       var dtMaxCur = (dtCur.max | 0) > 0 ? (dtCur.max | 0) : 40;
       if ((dtCur.today | 0) >= dtMaxCur &&
+          !isGameTxBusy() &&
           window.__VLM_GAME_ACTIONS__ &&
           typeof window.__VLM_GAME_ACTIONS__.useDaTauTicketIfReady === 'function') {
-        var uRes = await window.__VLM_GAME_ACTIONS__.useDaTauTicketIfReady();
+        var uRes = await runWithTxLock(function () {
+          return window.__VLM_GAME_ACTIONS__.useDaTauTicketIfReady();
+        }, 3000);
         if (uRes && uRes.used) {
           note('dùng ẩn Lệnh Bài Dã Tẩu (+20 lượt: ' + (uRes.today | 0) + '/' + (uRes.limit | 0) + ', đã dùng ' + (uRes.ldtUsed | 0) + '/5)');
           var Iu = await info();
@@ -4987,23 +5022,25 @@ class GameAutoPilot(
 
         var totalDirectBought = 0;
         var lastUsed = srvUsed;
-        for (var bi = 0; bi < 20 && needBuy > 0; bi++) {
-          if (!A.cfg.on || !ranh()) break;
-          var batchAmt = needBuy >= 100 ? 100 : needBuy;
-          var br = await window.__VLM_GAME_ACTIONS__.buyKnbBatch(batchAmt);
-          if (!br || !br.ok || !(br.bought > 0)) {
-            if (br && br.reason === 'not_enough_gold') break;
-            if (bi === 0) break;
-            await sleep(300);
-            continue;
+        await runWithTxLock(async function () {
+          for (var bi = 0; bi < 20 && needBuy > 0; bi++) {
+            if (!A.cfg.on || !ranh() || isGameTxBusy()) break;
+            var batchAmt = needBuy >= 100 ? 100 : needBuy;
+            var br = await window.__VLM_GAME_ACTIONS__.buyKnbBatch(batchAmt);
+            if (!br || !br.ok || !(br.bought > 0)) {
+              if (br && br.reason === 'not_enough_gold') break;
+              if (bi === 0) break;
+              await sleep(300);
+              continue;
+            }
+            totalDirectBought += (br.bought | 0);
+            lastUsed = (typeof br.used === 'number') ? (br.used | 0) : (lastUsed + (br.bought | 0));
+            dongBoKnb(lastUsed);
+            curGold = (typeof br.gold === 'number') ? Number(br.gold) : Math.max(0, curGold - (br.bought | 0) * KNB_GIA);
+            needBuy = Math.min(srvLim - lastUsed, Math.floor((curGold - sanKnb()) / KNB_GIA));
+            if (needBuy > 0) await sleep(220);
           }
-          totalDirectBought += (br.bought | 0);
-          lastUsed = (typeof br.used === 'number') ? (br.used | 0) : (lastUsed + (br.bought | 0));
-          dongBoKnb(lastUsed);
-          curGold = (typeof br.gold === 'number') ? Number(br.gold) : Math.max(0, curGold - (br.bought | 0) * KNB_GIA);
-          needBuy = Math.min(srvLim - lastUsed, Math.floor((curGold - sanKnb()) / KNB_GIA));
-          if (needBuy > 0) await sleep(180);
-        }
+        }, 3000);
         if (totalDirectBought > 0) {
           var soLuongApi = (totalDirectBought * KNB_GIA).toLocaleString('vi-VN');
           note('mua ẩn trọn vẹn ' + totalDirectBought + ' KNB (' + soLuongApi + ' lượng, mặc định lô ×100) [' + lastUsed + '/' + srvLim + ']');
@@ -10462,7 +10499,8 @@ class GameAutoPilot(
   async function checkChristmasEvent() {
     var cfg = A.cfg;
     if (!(cfg.evChristmasCheckIn || cfg.evChristmasEscort || cfg.evChristmasBoss || cfg.evChristmasTree)) return;
-    if (A.christmasBusy || window.__vlmExitingGame || !isV622InGame()) return;
+    if (A.christmasBusy || A.txBusy || Date.now() < (A.txCooldownUntil || 0) ||
+        window.__vlmExitingGame || !isV622InGame() || isGameTxBusy()) return;
     var liveXm = (window.__VLM_GAME_STATE__ && typeof window.__VLM_GAME_STATE__.getLive === 'function')
       ? window.__VLM_GAME_STATE__.getLive()
       : null;
@@ -10477,6 +10515,7 @@ class GameAutoPilot(
       return;
     }
     A.christmasBusy = true;
+    A.txBusy = true;
     try {
       if (ctx.hasPending) {
         if (ctx.pendingSlot === ctx.slot && nowWall - (A.christmasLastPendingRetryAt || 0) >= 30000) {
@@ -10586,11 +10625,14 @@ class GameAutoPilot(
     } catch (eXmas) {
     } finally {
       A.christmasBusy = false;
+      A.txBusy = false;
+      A.txCooldownUntil = Date.now() + 2500;
     }
   }
 
   async function checkRewardsAuto() {
-    if (!A.cfg.autoRewards || A.rewardsBusy || window.__vlmExitingGame || !isV622InGame()) return;
+    if (!A.cfg.autoRewards || A.rewardsBusy || A.txBusy || Date.now() < (A.txCooldownUntil || 0) ||
+        window.__vlmExitingGame || !isV622InGame() || isGameTxBusy()) return;
     var liveRw = (window.__VLM_GAME_STATE__ && typeof window.__VLM_GAME_STATE__.getLive === 'function')
       ? window.__VLM_GAME_STATE__.getLive()
       : null;
@@ -10608,6 +10650,7 @@ class GameAutoPilot(
       return;
     }
     A.rewardsBusy = true;
+    A.txBusy = true;
     try {
       var infoRes = await bridge.getRewardInfo();
       if (!infoRes || !infoRes.ok) {
@@ -10642,21 +10685,29 @@ class GameAutoPilot(
     } catch (eRw) {
     } finally {
       A.rewardsBusy = false;
+      A.txBusy = false;
+      A.txCooldownUntil = Date.now() + 2500;
     }
   }
 
-  window.__vlmAssistTimer = setInterval(function () {
-    checkChristmasEvent().catch(function () {});
-    checkRewardsAuto().catch(function () {});
-    if (!A.cfg.on) return;
-    if (isV622InGame() && !window.__vlmAntiLagRunning) {
-      ensureGameAutoOn(false);
-    }
-    if (A.cfg.antiLagCorner) {
-      checkAntiLagCorner().catch(function () {});
-    }
-    if (!A.cfg.thapNeDon && (A.cfg.ttl || A.cfg.tt2 || A.cfg.qht || A.cfg.ttlMua || A.cfg.tt2Mua || A.cfg.qhtMua)) {
-      checkAutoUseBuffsV622().catch(function () {});
+  window.__vlmAssistTimer = setInterval(async function () {
+    if (A.assistRunning) return;
+    A.assistRunning = true;
+    try {
+      await checkChristmasEvent().catch(function () {});
+      await checkRewardsAuto().catch(function () {});
+      if (!A.cfg.on) return;
+      if (isV622InGame() && !window.__vlmAntiLagRunning) {
+        ensureGameAutoOn(false);
+      }
+      if (A.cfg.antiLagCorner) {
+        await checkAntiLagCorner().catch(function () {});
+      }
+      if (!A.cfg.thapNeDon && (A.cfg.ttl || A.cfg.tt2 || A.cfg.qht || A.cfg.ttlMua || A.cfg.tt2Mua || A.cfg.qhtMua)) {
+        await checkAutoUseBuffsV622().catch(function () {});
+      }
+    } finally {
+      A.assistRunning = false;
     }
   }, 3000);
   window.__vlmOrbitTimer = setTimeout(scheduleNextOrbitTick, 250);

@@ -62,11 +62,11 @@ object DeviceProfiler {
         return false
     }
 
-    fun tabStaggerMs(): Long = if (isEmulator) 1800L else 1350L
+    fun tabStaggerMs(): Long = if (isEmulator) 3000L else 2500L
 
-    fun loginStepStaggerMs(): Long = if (isEmulator) 800L else 650L
+    fun loginStepStaggerMs(): Long = if (isEmulator) 1200L else 1000L
 
-    fun loginRoundIntervalMs(): Long = if (isEmulator) 2600L else 2200L
+    fun loginRoundIntervalMs(): Long = if (isEmulator) 3200L else 2800L
 
     fun watchdogTickMs(activeTabCount: Int): Long {
         val count = activeTabCount.coerceAtLeast(1)

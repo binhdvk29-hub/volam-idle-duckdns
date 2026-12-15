@@ -95,7 +95,9 @@ object GameScriptInjector {
                         if (isDeadlockText(txt) ||
                             txt.indexOf('Giao dịch chưa xác nhận') >= 0 ||
                             txt.indexOf('Đang xác nhận lại giao dịch') >= 0 ||
-                            txt.indexOf('Save phần thưởng chưa đồng bộ') >= 0) {
+                            txt.indexOf('Save phần thưởng chưa đồng bộ') >= 0 ||
+                            txt.indexOf('chờ máy chủ xác nhận phần thưởng') >= 0 ||
+                            txt.indexOf('Phản hồi máy chủ không hợp lệ') >= 0) {
                             return {
                                 overlay: ch,
                                 retryBtn: ch.querySelector ? ch.querySelector('#localRewardRetry') : null,
@@ -278,43 +280,57 @@ object GameScriptInjector {
                     window.__vlmRewardRetryClickAt = 0;
                     window.__vlmRewardRetryClicks = 0;
                 };
+                var rwTriggerHealthReload = function(logMsg) {
+                    if (window.__vlmRwHealthPending) return;
+                    window.__vlmRwHealthPending = true;
+                    fetch('/api/health', { cache: 'no-store' }).then(function(r) {
+                        window.__vlmRwHealthPending = false;
+                        if (r && r.ok) {
+                            rwRecordReload();
+                            if (window.AndroidBridge && window.AndroidBridge.onGameLog) {
+                                window.AndroidBridge.onGameLog(tabIdx, logMsg);
+                            }
+                            if (window.AndroidBridge && window.AndroidBridge.onGameKickedDetected) {
+                                window.AndroidBridge.onGameKickedDetected(tabIdx);
+                            }
+                            try { location.reload(); } catch (eRwRelOk) {}
+                        } else if (!window.__vlmRw502Warned || (Date.now() - window.__vlmRw502Warned > 15000)) {
+                            window.__vlmRw502Warned = Date.now();
+                            if (window.AndroidBridge && window.AndroidBridge.onGameLog) {
+                                window.AndroidBridge.onGameLog(tabIdx, "⏳ Máy chủ đang 502/bảo trì — giữ tab chờ kết nối lại...");
+                            }
+                        }
+                    }).catch(function() {
+                        window.__vlmRwHealthPending = false;
+                    });
+                };
                 if (rwBlocker.isDeadlock) {
-                    var rwBackoffMs = rwCnt === 0 ? 10000 : (rwCnt === 1 ? 30000 : 60000);
-                    var rwWaitMs = rwBackoffMs > 10000 ? rwBackoffMs : 10000;
+                    var rwBackoffMs = rwCnt === 0 ? 6000 : (rwCnt === 1 ? 15000 : 30000);
+                    var rwWaitMs = rwBackoffMs > 6000 ? rwBackoffMs : 6000;
                     var rwSinceRel = rwLastRelAt ? (nowRw - rwLastRelAt) : rwWaitMs;
                     if (elapsedRw >= rwWaitMs && rwSinceRel >= rwBackoffMs) {
-                        rwRecordReload();
-                        if (window.AndroidBridge && window.AndroidBridge.onGameLog) {
-                            window.AndroidBridge.onGameLog(tabIdx, "⚠️ Lỗi khóa giao dịch (nhân vật đã thay đổi) — tự tải lại tab...");
-                        }
-                        if (window.AndroidBridge && window.AndroidBridge.onGameKickedDetected) {
-                            window.AndroidBridge.onGameKickedDetected(tabIdx);
-                        }
-                        try { location.reload(); } catch (eRwRelDl) {}
+                        rwTriggerHealthReload("⚠️ Lỗi khóa giao dịch (nhân vật đã thay đổi) — tự tải lại tab...");
                         return "REWARD_BLOCKER_DEADLOCK_RELOAD";
                     }
                     return "REWARD_BLOCKER_DEADLOCK_WAIT";
                 }
-                if (elapsedRw >= 90000 && (!rwLastRelAt || nowRw - rwLastRelAt >= 15000)) {
-                    rwRecordReload();
-                    if (window.AndroidBridge && window.AndroidBridge.onGameLog) {
-                        window.AndroidBridge.onGameLog(tabIdx, "⚠️ Giao dịch chưa xác nhận quá 90s — tự tải lại tab...");
-                    }
-                    if (window.AndroidBridge && window.AndroidBridge.onGameKickedDetected) {
-                        window.AndroidBridge.onGameKickedDetected(tabIdx);
-                    }
-                    try { location.reload(); } catch (eRwRel) {}
+                if (elapsedRw >= 45000 && (!rwLastRelAt || nowRw - rwLastRelAt >= 12000)) {
+                    rwTriggerHealthReload("⚠️ Giao dịch chưa xác nhận quá 45s — tự tải lại tab...");
                     return "REWARD_BLOCKER_RELOAD_TIMEOUT";
                 }
                 var rwBtn = rwBlocker.retryBtn;
                 if (rwBtn && __vlmIsVisEl(rwBtn) && typeof rwBtn.click === 'function') {
-                    if (nowRw - (window.__vlmRewardRetryClickAt || 0) >= 8000) {
+                    if ((window.__vlmRewardRetryClicks || 0) < 3 && nowRw - (window.__vlmRewardRetryClickAt || 0) >= 6000) {
                         window.__vlmRewardRetryClickAt = nowRw;
                         window.__vlmRewardRetryClicks = (window.__vlmRewardRetryClicks || 0) + 1;
-                        if (window.AndroidBridge && window.AndroidBridge.onGameLog) {
-                            window.AndroidBridge.onGameLog(tabIdx, "🔄 Giao dịch chưa xác nhận — tự bấm [Thử xác nhận lại] (lần " + window.__vlmRewardRetryClicks + ")");
-                        }
-                        rwBtn.click();
+                        fetch('/api/health', { cache: 'no-store' }).then(function(r) {
+                            if (r && r.ok) {
+                                if (window.AndroidBridge && window.AndroidBridge.onGameLog) {
+                                    window.AndroidBridge.onGameLog(tabIdx, "🔄 Giao dịch chưa xác nhận — tự bấm [Thử xác nhận lại] (" + window.__vlmRewardRetryClicks + "/3)");
+                                }
+                                try { rwBtn.click(); } catch (eClk) {}
+                            }
+                        }).catch(function() {});
                         return "REWARD_BLOCKER_RETRY_CLICKED";
                     }
                 }
@@ -324,6 +340,18 @@ object GameScriptInjector {
                 window.__vlmRewardRetryClickAt = 0;
                 window.__vlmRewardRetryClicks = 0;
                 window.__vlmRewardMaxWarned = false;
+                if (__vlmIsReallyInGame()) {
+                    if (!window.__vlmInGameCleanSince) window.__vlmInGameCleanSince = Date.now();
+                    else if (Date.now() - window.__vlmInGameCleanSince >= 120000) {
+                        try {
+                            if (sessionStorage.getItem('__vlm_rw_reload_cnt') !== '0') {
+                                sessionStorage.setItem('__vlm_rw_reload_cnt', '0');
+                            }
+                        } catch (eRwClr) {}
+                    }
+                } else {
+                    window.__vlmInGameCleanSince = 0;
+                }
             }
         """.trimIndent()
     }
@@ -1142,6 +1170,12 @@ window.__VLM_GAME_BUFFS__ = {
     if (typeof o === "undefined" || !o || !o.fac || !Array.isArray(o.inv)) {
       return { ok: false, reason: "no_char" };
     }
+    if ((typeof localRewardBusy !== "undefined" && localRewardBusy) ||
+        (typeof localRewardPending === "function" && localRewardPending()) ||
+        (window.localGameStorage && window.localGameStorage.frozen) ||
+        (typeof localEquipmentJobs !== "undefined" && localEquipmentJobs && localEquipmentJobs.size > 0)) {
+      return { ok: false, reason: "reward_busy" };
+    }
     if (typeof c6 !== "function") return { ok: false, reason: "no_fn" };
     const item = o.inv.find(function (a) {
       return a && a.ktc && a.ktc.k === itemKey && (a.ktc.c | 0) > 0;
@@ -1300,6 +1334,18 @@ window.__VLM_GAME_STATE__ = {
         ? _1().filter(function (e) { return e && !e.dead && e.hp > 0; }).length
         : -1;
     }, -1);
+    const rawEnemyCount = safe(function () {
+      return typeof l !== "undefined" && l && Array.isArray(l.enemies) ? l.enemies.length : -1;
+    }, -1);
+    const inTransition = Boolean(
+      (document.getElementById("sceneTransition") && !document.getElementById("sceneTransition").hidden) ||
+      (window.localGameLoading && window.localGameLoading.active)
+    );
+    const inWorldBossArena = Boolean(
+      document.querySelector(".world-boss-native-hud") ||
+      document.getElementById("worldBossArena") ||
+      (typeof l !== "undefined" && l && l.worldBoss && l.worldBoss.eventId)
+    );
     const posX = safe(function () {
       return typeof v !== "undefined" && v && typeof v.x === "number" ? Math.round(v.x) : null;
     }, null);
@@ -1391,6 +1437,9 @@ window.__VLM_GAME_STATE__ = {
       aroundActive: aroundActive,
       kps: Number(o.kps) || 0,
       enemyCount: enemyCount,
+      rawEnemyCount: rawEnemyCount,
+      inTransition: inTransition,
+      inWorldBossArena: inWorldBossArena,
       posX: posX,
       posY: posY,
       totalKills: totalKills,
@@ -1805,7 +1854,7 @@ window.__VLM_EXTRAS__ = {
   },
   inCombatInstance: function () {
     try {
-      return Boolean(typeof l !== "undefined" && l && (l.tower || l.dg || l.battlefield));
+      return Boolean(typeof l !== "undefined" && l && (l.tower || l.dg || l.sat || l.battlefield));
     } catch (_) {
       return false;
     }
@@ -2116,6 +2165,94 @@ var __vlmRestoreScrolls = function (saved) {
             patched = patched.replace(pInvAnchor, pInvRepl)
         }
 
+        val tradeApiAnchor =
+            "var localTradeApi = async function (url, options) {\n" +
+            "  const attempts = options && options.method === \"POST\" ? 2 : 1;\n" +
+            "  for (let attempt = 0; attempt < attempts; attempt++) {\n" +
+            "    let response;\n" +
+            "    try {\n" +
+            "      response = await fetch(url, {\n" +
+            "        cache: \"no-store\",\n" +
+            "        credentials: \"same-origin\",\n" +
+            "        signal: AbortSignal.timeout(10000),\n" +
+            "        ...options,\n" +
+            "      });\n" +
+            "    } catch (error) {\n" +
+            "      if (attempt + 1 < attempts) continue;\n" +
+            "      const message = error && error.name === \"TimeoutError\" ? \"Máy chủ phản hồi quá chậm\" : String(error && error.message || error);\n" +
+            "      throw Object.assign(new Error(message), { uncertain: !!(options && options.method === \"POST\") });\n" +
+            "    }\n" +
+            "    let result;\n" +
+            "    try {\n" +
+            "      result = await response.json();\n" +
+            "    } catch {\n" +
+            "      throw Object.assign(new Error(\"Phản hồi máy chủ không hợp lệ.\"), { uncertain: !!(options && options.method === \"POST\") });\n" +
+            "    }\n" +
+            "    if (!response.ok)\n" +
+            "      throw Object.assign(new Error(result.error || `HTTP ${'$'}{response.status}`), { uncertain: response.status >= 500 });\n" +
+            "    return result;\n" +
+            "  }\n" +
+            "  throw new Error(\"Không thể kết nối máy chủ.\");\n" +
+            "};"
+        val tradeApiRepl =
+            "var localTradeApi = async function (url, options) {\n" +
+            "  const isPost = Boolean(options && options.method === \"POST\");\n" +
+            "  const retryablePost = isPost && (typeof url === \"string\") && (\n" +
+            "    url.indexOf(\"/api/equipment/sources\") === 0 || url.indexOf(\"/api/storage\") === 0 ||\n" +
+            "    (options && typeof options.body === \"string\" && options.body.indexOf(\"\\\"requestId\\\"\") >= 0)\n" +
+            "  );\n" +
+            "  const attempts = isPost ? (retryablePost ? 4 : 1) : 4;\n" +
+            "  for (let attempt = 0; attempt < attempts; attempt++) {\n" +
+            "    let response;\n" +
+            "    try {\n" +
+            "      response = await fetch(url, {\n" +
+            "        cache: \"no-store\",\n" +
+            "        credentials: \"same-origin\",\n" +
+            "        signal: AbortSignal.timeout(isPost ? 15000 : 12000),\n" +
+            "        ...options,\n" +
+            "      });\n" +
+            "    } catch (error) {\n" +
+            "      if (attempt + 1 < attempts) {\n" +
+            "        await new Promise((r) => setTimeout(r, 900 * (attempt + 1)));\n" +
+            "        continue;\n" +
+            "      }\n" +
+            "      const message = error && error.name === \"TimeoutError\" ? \"Máy chủ phản hồi quá chậm\" : String(error && error.message || error);\n" +
+            "      throw Object.assign(new Error(message), { uncertain: isPost });\n" +
+            "    }\n" +
+            "    if ([502, 503, 504].includes(response.status) && attempt + 1 < attempts && (!isPost || retryablePost)) {\n" +
+            "      await new Promise((r) => setTimeout(r, 900 * (attempt + 1)));\n" +
+            "      continue;\n" +
+            "    }\n" +
+            "    let result;\n" +
+            "    try {\n" +
+            "      result = await response.json();\n" +
+            "    } catch {\n" +
+            "      if (attempt + 1 < attempts && (!isPost || retryablePost)) {\n" +
+            "        await new Promise((r) => setTimeout(r, 900 * (attempt + 1)));\n" +
+            "        continue;\n" +
+            "      }\n" +
+            "      throw Object.assign(new Error(\"Phản hồi máy chủ không hợp lệ.\"), { uncertain: isPost });\n" +
+            "    }\n" +
+            "    if (!response.ok)\n" +
+            "      throw Object.assign(new Error(result.error || `HTTP ${'$'}{response.status}`), { uncertain: response.status >= 500 });\n" +
+            "    return result;\n" +
+            "  }\n" +
+            "  throw new Error(\"Không thể kết nối máy chủ.\");\n" +
+            "};"
+        if (patched.contains(tradeApiAnchor)) {
+            patched = patched.replace(tradeApiAnchor, tradeApiRepl)
+        }
+
+        val flushAnchor = "    if (!retry && !sourceBatchId) await storage.flush();"
+        val flushRepl =
+            "    if (!combatIndependent && typeof localEquipmentJobs !== \"undefined\" && localEquipmentJobs && localEquipmentJobs.size > 0) {\n" +
+            "      try { await Promise.allSettled(Array.from(localEquipmentJobs.values())); } catch (_) {}\n" +
+            "    }\n" +
+            "    if (!retry && !sourceBatchId) await storage.flush();"
+        if (patched.contains(flushAnchor)) {
+            patched = patched.replace(flushAnchor, flushRepl)
+        }
+
         return patched
     }
 
@@ -2125,7 +2262,7 @@ var __vlmRestoreScrolls = function (saved) {
         password: String,
         characterSlot: Int = 0
     ): String {
-        val safeUserJson = quote(username.trim().lowercase())
+        val safeUserJson = quote(username.trim())
         val safePassJson = quote(password)
         val safeSlot = characterSlot.coerceIn(0, 2)
         val bootstrapNoticeJs = buildBootstrapNoticeHandlerJs(fromWatchdog = false)
@@ -2147,7 +2284,15 @@ var __vlmRestoreScrolls = function (saved) {
                 const loading = document.getElementById('appLoading');
                 if (loading && !loading.hidden && loading.style.display !== 'none') {
                     const retryBtn = loading.querySelector('button:not([hidden])');
-                    if (retryBtn && now - (window.__vlLastRetryClickMs || 0) > 4000) {
+                    if (retryBtn && /tải lại trang/i.test(retryBtn.textContent || '')) {
+                        if (now - (window.__vlLastRetryClickMs || 0) > 12000) {
+                            window.__vlLastRetryClickMs = now;
+                            retryBtn.click();
+                            return "CLICKED_LOADING_PAGE_RELOAD";
+                        }
+                        return "LOADING_RELOAD_WAIT";
+                    }
+                    if (retryBtn && now - (window.__vlLastRetryClickMs || 0) > 5000) {
                         window.__vlLastRetryClickMs = now;
                         const cnt = (loading.querySelector('[data-loading-count]')?.textContent || '').trim();
                         const lbl = (loading.querySelector('[data-loading-label]')?.textContent || '').trim();
@@ -2193,16 +2338,29 @@ var __vlmRestoreScrolls = function (saved) {
                     const msgEl = gate.querySelector('.account-message');
                     const msgText = (msgEl && msgEl.textContent || '').trim();
 
-                    // Nếu server báo sai mật khẩu / rate limit thì dừng spam để tránh bị khóa 429
-                    if (/không đúng|quá nhiều lần/i.test(msgText)) {
+                    // Dừng hẳn chỉ khi sai tài khoản/mật khẩu; nếu 429/mạng chậm thì tự backoff rồi thử lại
+                    if (/không đúng|không tồn tại|bị khóa vĩnh viễn|sai mật khẩu/i.test(msgText)) {
                         if (window.AndroidBridge && window.AndroidBridge.onGameLog) {
                             window.AndroidBridge.onGameLog(tabIdx, "⚠️ " + msgText);
                         }
                         return "LOGIN_ERROR_STOP";
                     }
+                    if (msgText && msgText !== (window.__vlLastLoginErrMsg || '') &&
+                        /quá nhiều|429|quá chậm|502|503|504|kết nối|timeout|không phản hồi|hết thời gian/i.test(msgText)) {
+                        window.__vlLastLoginErrMsg = msgText;
+                        const tries = (window.__vlLoginBackoffCnt || 0) + 1;
+                        window.__vlLoginBackoffCnt = tries;
+                        const waitSec = Math.min(45, 15 * tries);
+                        window.__vlLoginRetryAfter = now + waitSec * 1000;
+                        if (window.AndroidBridge && window.AndroidBridge.onGameLog) {
+                            window.AndroidBridge.onGameLog(tabIdx, "⏳ Máy chủ bận (" + waitSec + "s tự thử lại): " + msgText.slice(0, 60));
+                        }
+                        return "LOGIN_BACKOFF";
+                    }
 
                     if (submitBtn && submitBtn.disabled) return "LOGIN_SUBMITTING";
-                    if (now - (window.__vlLastLoginSubmitMs || 0) < 5500) return "LOGIN_COOLDOWN";
+                    if (now < (window.__vlLoginRetryAfter || 0)) return "LOGIN_BACKOFF_WAIT";
+                    if (now - (window.__vlLastLoginSubmitMs || 0) < 11000) return "LOGIN_COOLDOWN";
 
                     if (userInput && passInput && submitBtn) {
                         const setNativeVal = function(el, val) {
@@ -2215,6 +2373,7 @@ var __vlmRestoreScrolls = function (saved) {
                         setNativeVal(userInput, targetUser);
                         setNativeVal(passInput, targetPass);
                         window.__vlLastLoginSubmitMs = now;
+                        window.__vlLastLoginErrMsg = '';
                         if (window.AndroidBridge && window.AndroidBridge.onGameLog) {
                             window.AndroidBridge.onGameLog(tabIdx, "🔐 Đang đăng nhập " + targetUser + "...");
                         }
@@ -2391,9 +2550,36 @@ var __vlmRestoreScrolls = function (saved) {
                     ? window.__VLM_GAME_STATE__.getLive()
                     : null;
 
-                if ((townBar && townBar.offsetParent !== null) || (live && (live.town || live.dead))) {
+                if ((townBar && townBar.offsetParent !== null) || (live && (live.town || live.mode === 'town' || live.dead))) {
                     st.stillSince = 0;
+                    window.__vlmEmptyMapSince = 0;
                     return 'TOWN_OR_DEAD';
+                }
+                if (live && (live.inTransition || live.inWorldBossArena || live.rewardBusy || live.pendingTx || live.storageFrozen)) {
+                    window.__vlmEmptyMapSince = 0;
+                } else if (live && live.enemyCount === 0 && live.rawEnemyCount === 0 &&
+                           !(document.body && document.body.classList && document.body.classList.contains('u20win'))) {
+                    if (!window.__vlmEmptyMapSince) window.__vlmEmptyMapSince = now;
+                    var lastEmpRel = 0;
+                    try { lastEmpRel = parseInt(sessionStorage.getItem('__vlm_empty_map_reload_at') || '0', 10) || 0; } catch (eEmpSs) {}
+                    if (now - window.__vlmEmptyMapSince >= 10000 && (!lastEmpRel || now - lastEmpRel >= 45000) && !window.__vlmEmptyMapHealthPending) {
+                        window.__vlmEmptyMapHealthPending = true;
+                        fetch('/api/health', { cache: 'no-store' }).then(function(r) {
+                            window.__vlmEmptyMapHealthPending = false;
+                            if (r && r.ok) {
+                                window.__vlmEmptyMapSince = 0;
+                                try { sessionStorage.setItem('__vlm_empty_map_reload_at', String(Date.now())); } catch (eEmpW) {}
+                                if (window.AndroidBridge && window.AndroidBridge.onGameLog) {
+                                    window.AndroidBridge.onGameLog(tabIdx, "🔄 Toàn map không có quái (10s) — tự tải lại tab...");
+                                }
+                                try { if (typeof $ === 'function' && (!window.localGameStorage || !window.localGameStorage.frozen)) $(); } catch (eEmpS) {}
+                                try { location.reload(); } catch (eEmpR) {}
+                            }
+                        }).catch(function() { window.__vlmEmptyMapHealthPending = false; });
+                        return 'EMPTY_MAP_CHECKING';
+                    }
+                } else {
+                    window.__vlmEmptyMapSince = 0;
                 }
                 if (live && (live.inWb || live.inDg)) {
                     st.stillSince = 0;
