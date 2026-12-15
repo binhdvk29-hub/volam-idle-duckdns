@@ -207,7 +207,8 @@ class V622PortedFeaturesTest {
         assertTrue(script.contains("dtCanUseLdt"))
         assertTrue(script.contains("mode_finish_farm"))
         assertTrue(script.contains("st_wait_sync"))
-        assertTrue(script.contains("vlmauto-101"))
+        assertTrue(script.contains("vlmauto-102"))
+        assertTrue(script.contains("txLive.rewardBusy || txLive.pendingTx || txLive.storageFrozen"))
 
         val fakeGameSource = """
             var rD = function () {};
@@ -236,6 +237,15 @@ class V622PortedFeaturesTest {
         assertTrue(patchedGame.contains("dtClockReady"))
         assertTrue(patchedGame.contains("assassinBudgetKnown"))
         assertTrue(patchedGame.contains("dgRunsLeft"))
+        assertTrue(patchedGame.contains("__vlmSetAuthMoveTarget"))
+        assertTrue(patchedGame.contains("Ba(itemKey, actualQty)"))
+        assertTrue(patchedGame.contains("rewardBusy"))
+        assertTrue(patchedGame.contains("storageFrozen"))
+
+        val crlfPatchedGame = GameScriptInjector.patchGameScriptSource(fakeGameSource.replace("\n", "\r\n"))
+        assertTrue(crlfPatchedGame.contains("window.__VLM_GAME_STATE__"))
+        assertTrue(crlfPatchedGame.contains("__vlmTowerKiteStep"))
+        assertTrue(crlfPatchedGame.contains("window.__VLM_GAME_ACTIONS__"))
 
         val guard = GameScriptInjector.buildAutoCombatGuardScript()
         assertTrue(guard.contains("__vlmAutoCombatGuardInstalled"))

@@ -693,7 +693,7 @@ object GameScriptInjector {
      * - Cầu nối đọc/dùng/mua KTC bình buff Tiên Thảo Lộ / ĐB / Quế Hoa Tửu (window.__VLM_GAME_BUFFS__)
      */
     fun patchGameScriptSource(code: String): String {
-        var patched = code
+        var patched = code.replace("\r\n", "\n")
 
         val isSatThuHelper = """
 var __vlmIsSatThu = (s) => Boolean(s && (s.sat || s.satG || /sát thủ/i.test(s.n || "") || /^hộ vệ\s*·/i.test(s.n || "")));
@@ -829,11 +829,47 @@ var __vlmIsSafeTowerPos = function (x, y) {
   return true;
 };
 
+var __vlmTowerAuthMode = function () {
+  return {
+    auth: typeof localEquipmentSourceAuthoritative === "function" && localEquipmentSourceAuthoritative(),
+    pred: typeof localEquipmentSourcePredicting === "function" && localEquipmentSourcePredicting()
+  };
+};
+
+var __vlmClearOwnMoveTarget = function () {
+  if (typeof Y !== "undefined" && Y && Y.__vlmAutoTarget) {
+    Y.target = null;
+    Y.tmp = false;
+    Y.__vlmAutoTarget = false;
+  }
+};
+
+var __vlmSetAuthMoveTarget = function (x, y) {
+  if (typeof Y !== "undefined" && Y) {
+    Y.target = { x: Math.round(x), y: Math.round(y) };
+    Y.tmp = true;
+    Y.__vlmAutoTarget = true;
+  }
+};
+
 var __vlmTowerKiteStep = function (dt) {
   const kiteMode = window.__VLM_TOWER_KITE__ || "auto";
-  if (kiteMode === "off" || !l.tower || l.town || l.dg || l.battlefield || l.deadT > 0 || l.stunT > 0) return;
+  if (kiteMode === "off" || !l.tower || l.town || l.dg || l.battlefield || l.deadT > 0 || l.stunT > 0) {
+    __vlmClearOwnMoveTarget();
+    return;
+  }
   if (${'$'}1() || hA() || actorActionLocked(v)) return;
-  if (typeof Y !== "undefined" && Y.hasMovementInput && Y.hasMovementInput()) return;
+  if (typeof Y !== "undefined" && Y) {
+    const userMoving = (Y.active && Y.moved) ||
+      (typeof T1 !== "undefined" && (T1.v[0] || T1.v[1])) ||
+      !!(Y.keys && (Y.keys.ArrowRight || Y.keys.d || Y.keys.ArrowLeft || Y.keys.a || Y.keys.ArrowDown || Y.keys.s || Y.keys.ArrowUp || Y.keys.w)) ||
+      (Y.target && !Y.__vlmAutoTarget && Math.hypot(Y.target.x - v.x, Y.target.y - v.y) >= 6);
+    if (userMoving) {
+      Y.__vlmAutoTarget = false;
+      return;
+    }
+  }
+  const authMode = __vlmTowerAuthMode();
 
   const live = _1().filter((e) => !e.dead && e.hp > 0);
   if (kiteMode === "corner") {
@@ -871,14 +907,21 @@ var __vlmTowerKiteStep = function (dt) {
         if (d < minDC) minDC = d;
       }
       if (minDC > effSkillRC * 0.96 && (l.clock || 0) - (l.tgtHitT || 0) >= 4.5) {
+        __vlmClearOwnMoveTarget();
+        l.moveTo = null;
         return;
       }
     }
     if (distCorner <= 18) {
+      __vlmClearOwnMoveTarget();
       l.moveTo = null;
       return;
     }
     l.moveTo = null;
+    if (authMode.auth) {
+      __vlmSetAuthMoveTarget(corner.x, corner.y);
+      if (!authMode.pred) return;
+    }
     const stepC = 150 * Ra() * dt;
     const bx = v.x, by = v.y;
     if (typeof wa === "function") wa(v, corner.x, corner.y, stepC);
@@ -893,7 +936,10 @@ var __vlmTowerKiteStep = function (dt) {
     return;
   }
 
-  if (!live.length) return;
+  if (!live.length) {
+    __vlmClearOwnMoveTarget();
+    return;
+  }
 
   const mainSkill = l.P && l.P.main;
   const rawReach = mainSkill
@@ -906,7 +952,10 @@ var __vlmTowerKiteStep = function (dt) {
   else isRanged = mainSkill ? (!mainSkill.melee && rawReach >= 130) : (window.__VLM_COMBAT_RANGE__ !== "MELEE");
 
   // Với cận chiến: chỉ chạy vòng né trong lúc hồi chiêu; khi sắp ra chiêu thì để auto áp sát đánh
-  if (!isRanged && l.atkT <= 0.08) return;
+  if (!isRanged && l.atkT <= 0.08) {
+    __vlmClearOwnMoveTarget();
+    return;
+  }
 
   let sumX = 0, sumY = 0, minD = Infinity, nearest = live[0], maxMReach = 60;
   for (const e of live) {
@@ -1033,7 +1082,19 @@ var __vlmTowerKiteStep = function (dt) {
   const dx = goalX - v.x;
   const dy = goalY - v.y;
   const dist = Math.hypot(dx, dy);
-  if (dist < 4) return;
+  if (dist < 4) {
+    __vlmClearOwnMoveTarget();
+    return;
+  }
+
+  if (authMode.auth) {
+    if (l.atkT <= 0.12 && minD >= safeMin) {
+      __vlmClearOwnMoveTarget();
+      return;
+    }
+    __vlmSetAuthMoveTarget(goalX, goalY);
+    if (!authMode.pred) return;
+  }
 
   const step = 150 * Ra() * dt;
   const ux = dx / dist;
@@ -1093,7 +1154,10 @@ window.__VLM_GAME_BUFFS__ = {
       return { ok: false, reason: "no_char" };
     }
     if (window.__vlmKtcBuyBusy) return { ok: false, reason: "busy" };
-    if (typeof J0 === "undefined" || typeof u6 !== "function") {
+    if (typeof localRewardBusy !== "undefined" && localRewardBusy) return { ok: false, reason: "reward_busy" };
+    if (typeof localRewardPending === "function" && localRewardPending()) return { ok: false, reason: "reward_pending" };
+    if (window.localGameStorage && window.localGameStorage.frozen) return { ok: false, reason: "storage_frozen" };
+    if (typeof J0 === "undefined" || (typeof Ba !== "function" && typeof u6 !== "function")) {
       return { ok: false, reason: "no_fn" };
     }
     const entry = J0.find(function (x) {
@@ -1124,12 +1188,19 @@ window.__VLM_GAME_BUFFS__ = {
     }
     window.__vlmKtcBuyBusy = true;
     try {
-      const bought = entry.knb && typeof AB === "function"
+      if (entry.knb && typeof Ba === "function" && window.localGameAuth && window.localGameStorage) {
+        const beforeQty = typeof E4 === "function" ? E4(itemKey) : 0;
+        const res = await Ba(itemKey, actualQty);
+        const afterQty = typeof E4 === "function" ? E4(itemKey) : beforeQty;
+        const delta = Math.max(0, afterQty - beforeQty);
+        return { ok: Boolean(res || delta > 0), bought: delta || (res ? actualQty : 0) };
+      }
+      const bought = entry.knb && typeof AB === "function" && !window.localGameAuth
         ? await AB(entry.knb * actualQty, function () {
             return u6(itemKey, actualQty, true);
           }, "KTC " + itemKey)
-        : u6(itemKey, actualQty, true);
-      return { ok: Boolean(bought && bought > 0), bought: bought || 0 };
+        : (entry.knb && typeof Ba === "function" ? await Ba(itemKey, actualQty) : u6(itemKey, actualQty, true));
+      return { ok: Boolean(bought && (typeof bought !== "number" || bought > 0)), bought: typeof bought === "number" ? bought : (bought ? actualQty : 0) };
     } catch (err) {
       return { ok: false, reason: String(err && err.message ? err.message : err) };
     } finally {
@@ -1221,6 +1292,8 @@ window.__VLM_GAME_STATE__ = {
     const invCount = Array.isArray(o.inv) ? o.inv.length : 0;
     const invMax = safe(function () { return typeof INV_MAX === "number" ? INV_MAX : 0; }, 0);
     const pendingTx = safe(function () { return typeof localRewardPending === "function" && !!localRewardPending(); }, false);
+    const rewardBusy = safe(function () { return typeof localRewardBusy !== "undefined" && !!localRewardBusy; }, false);
+    const storageFrozen = safe(function () { return !!(window.localGameStorage && window.localGameStorage.frozen); }, false);
     const enemyCount = safe(function () {
       return typeof _1 === "function"
         ? _1().filter(function (e) { return e && !e.dead && e.hp > 0; }).length
@@ -1312,6 +1385,8 @@ window.__VLM_GAME_STATE__ = {
       invCount: invCount,
       invMax: invMax,
       pendingTx: pendingTx,
+      rewardBusy: rewardBusy,
+      storageFrozen: storageFrozen,
       kps: Number(o.kps) || 0,
       enemyCount: enemyCount,
       posX: posX,
@@ -1863,6 +1938,20 @@ var __vlmRestoreScrolls = function (saved) {
         if (patched.contains(tdCombatAnchor) && patched.contains(rDAnchor)) {
             patched = patched.replace(rDAnchor, towerKiteHelper + "\n" + buffBridgeHelper + "\n" + rDAnchor)
             patched = patched.replace(tdCombatAnchor, tdCombatRepl)
+        }
+        val tdAuthAnchor =
+            "  if (!prediction && typeof localEquipmentSourceAuthoritative === \"function\" && localEquipmentSourceAuthoritative()) {\n" +
+            "    localEquipmentSourceFrame(A);\n" +
+            "    return;\n" +
+            "  }"
+        val tdAuthRepl =
+            "  if (!prediction && typeof localEquipmentSourceAuthoritative === \"function\" && localEquipmentSourceAuthoritative()) {\n" +
+            "    if (typeof __vlmTowerKiteStep === \"function\") __vlmTowerKiteStep(A);\n" +
+            "    localEquipmentSourceFrame(A);\n" +
+            "    return;\n" +
+            "  }"
+        if (patched.contains(tdAuthAnchor)) {
+            patched = patched.replace(tdAuthAnchor, tdAuthRepl)
         }
 
         val dprAnchor = "  const requested = Math.min(2, window.devicePixelRatio || 1) * ${'$'}8();"
