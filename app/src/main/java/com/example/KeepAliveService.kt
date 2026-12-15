@@ -164,10 +164,10 @@ class KeepAliveService : Service() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "Võ Lâm Idle Service",
+                "Đông Sơn Tái Khởi",
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "Duy trì kết nối mạng cho các tài khoản Võ Lâm Idle"
+                description = "Duy trì kết nối mạng cho các tài khoản Đông Sơn Tái Khởi"
                 setShowBadge(false)
             }
             val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -185,7 +185,7 @@ class KeepAliveService : Service() {
         )
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("Võ Lâm Idle Manager")
+            .setContentTitle("Đông Sơn Tái Khởi")
             .setContentText(statusText)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentIntent(pendingIntent)

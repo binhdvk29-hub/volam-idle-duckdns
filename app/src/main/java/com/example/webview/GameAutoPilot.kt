@@ -119,7 +119,8 @@ data class AutoConfig(
     val evChristmasBoss: Boolean = false,
     val evChristmasTree: Boolean = false,
     val autoRewards: Boolean = false,
-    val doAssassinBoat: Boolean = true
+    val doAssassinBoat: Boolean = true,
+    val worldBossHk: Boolean = true
 ) {
     fun toJson(): JSONObject {
         val o = JSONObject()
@@ -167,6 +168,7 @@ data class AutoConfig(
         o.put("evChristmasTree", evChristmasTree)
         o.put("autoRewards", autoRewards)
         o.put("doAssassinBoat", doAssassinBoat)
+        o.put("worldBossHk", worldBossHk)
 
         return o
     }
@@ -612,7 +614,8 @@ data class AutoConfig(
                 evChristmasBoss = o.optBoolean("evChristmasBoss", DEF.evChristmasBoss),
                 evChristmasTree = o.optBoolean("evChristmasTree", DEF.evChristmasTree),
                 autoRewards = o.optBoolean("autoRewards", DEF.autoRewards),
-                doAssassinBoat = o.optBoolean("doAssassinBoat", DEF.doAssassinBoat)
+                doAssassinBoat = o.optBoolean("doAssassinBoat", DEF.doAssassinBoat),
+                worldBossHk = o.optBoolean("worldBossHk", DEF.worldBossHk)
             )
         }
 
@@ -632,7 +635,7 @@ class GameAutoPilot(
         private const val TICK_MS = 25_000L
         private const val FULL_EVERY = 5L
         private const val SWEEP_7M_MS = 7L * 60L * 1000L
-        const val SCRIPT_VER = "vlmauto-102"
+        const val SCRIPT_VER = "vlmauto-103"
         const val KNB_NGAY_MAX = 1000
     }
 
@@ -7966,6 +7969,30 @@ class GameAutoPilot(
       }
       return false;
     }
+    // 2c. Boss Hoang Kim The Gioi (12:00 & 20:00 GMT+7)
+    var wbHkBridge = window.__VLM_WORLD_BOSS__;
+    var vnNowMs = new Date(Date.now() + 7 * 3600e3);
+    var vnMinNow = vnNowMs.getUTCHours() * 60 + vnNowMs.getUTCMinutes();
+    var inWorldBossWin = (vnMinNow >= 11 * 60 + 58 && vnMinNow <= 12 * 60 + 35) ||
+                         (vnMinNow >= 19 * 60 + 58 && vnMinNow <= 20 * 60 + 35);
+    if (A.cfg.worldBossHk !== false && wbHkBridge && typeof wbHkBridge.getStatus === 'function') {
+      if (inWorldBossWin && Date.now() >= (A.worldBossNextAt || 0)) {
+        A.worldBossNextAt = Date.now() + 45000;
+        var wbHkSt = await wbHkBridge.getStatus().catch(function () { return null; });
+        if (wbHkSt && wbHkSt.ok && wbHkSt.enabled && wbHkSt.live) {
+          if (!bossHkPrevGet() && mode && mode !== 'dg') bossHkPrevSet(mode);
+          if (!wbHkSt.participating && !wbHkSt.inArena && typeof wbHkBridge.openAndJoin === 'function') {
+            try { stealthObj().enter(); await wbHkBridge.openAndJoin(); } finally { stealthObj().leave(); }
+          }
+          note('👹 Đang săn Boss Hoàng Kim Thế Giới');
+          return;
+        }
+        if (wbHkSt && wbHkSt.ok && !wbHkSt.live && wbHkSt.inArena && typeof wbHkBridge.closeArenaIfEnded === 'function') {
+          wbHkBridge.closeArenaIfEnded();
+        }
+      }
+    }
+
     // 3. UU TIEN KHUNG GIO: 4 moc Boss Hoang Kim (12:00, 15:30, 19:30, 22:00)
     var activeBossSlot = getActiveBossHkSlot();
     var savedBossPrev = bossHkPrevGet();
@@ -8760,7 +8787,7 @@ class GameAutoPilot(
     var liveAl = (window.__VLM_GAME_STATE__ && typeof window.__VLM_GAME_STATE__.getLive === 'function')
       ? window.__VLM_GAME_STATE__.getLive()
       : null;
-    if (liveAl && (liveAl.inWb || liveAl.inDg || (liveAl.inTower && A.cfg.thapAfterMode === 'CORNER'))) {
+    if (liveAl && (liveAl.inWb || liveAl.inDg || liveAl.aroundActive || (liveAl.inTower && A.cfg.thapAfterMode === 'CORNER'))) {
       A.antiLagStuckSince = 0;
       return;
     }

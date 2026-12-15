@@ -1,6 +1,7 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -44,8 +46,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -88,7 +93,7 @@ fun SidebarView(
             containerColor = Color(0xD9121B17),
             title = {
                 Text(
-                    text = "Xoá sạch Cache & Data web?",
+                    text = "Xoá lịch sử & dữ liệu tạm?",
                     color = Color(0xFFF2D18C),
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold
@@ -96,9 +101,8 @@ fun SidebarView(
             },
             text = {
                 Text(
-                    text = "Sẽ dừng các tab đang mở và xoá sạch Cache, Lịch sử web, Cookies, " +
-                        "LocalStorage, SessionStorage, IndexedDB và Service Worker của mọi tab để sửa lỗi dữ liệu. " +
-                        "Tài khoản & cấu hình Auto lưu trong app vẫn được giữ nguyên.",
+                    text = "Sẽ dừng các tab đang mở và xoá sạch lịch sử duyệt web cùng dữ liệu tạm để sửa lỗi. " +
+                        "Tài khoản & cấu hình Tự động lưu trong ứng dụng vẫn được giữ nguyên.",
                     color = Color(0xFFCBD5E1),
                     fontSize = 11.sp
                 )
@@ -112,7 +116,7 @@ fun SidebarView(
                     colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFF34D399)),
                     modifier = Modifier.testTag("sidebar_clear_cache_confirm")
                 ) {
-                    Text("Xoá sạch Data", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text("Xoá dữ liệu tạm", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -140,13 +144,41 @@ fun SidebarView(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "BẢNG ĐIỀU KHIỂN",
-                    color = Color(0xFFF2D18C),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.5.sp
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    Text(
+                        text = "Đông Sơn Tái Khởi",
+                        color = Color(0xFFF4D598),
+                        fontSize = 14.sp,
+                        fontFamily = FontFamily.Serif,
+                        fontStyle = FontStyle.Italic,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    // Ấn triện đỏ kiểu ấn vua (Mẫu A)
+                    Box(
+                        modifier = Modifier
+                            .size(20.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(Color(0xFFA82018))
+                            .border(1.dp, Color(0x88F4D598), RoundedCornerShape(3.dp))
+                            .padding(2.dp)
+                    ) {
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val w = size.width
+                            val h = size.height
+                            val ink = Color(0xFFFDE8D7)
+                            drawLine(ink, Offset(w * 0.1f, h * 0.1f), Offset(w * 0.9f, h * 0.1f), 1.4f)
+                            drawLine(ink, Offset(w * 0.9f, h * 0.1f), Offset(w * 0.9f, h * 0.9f), 1.4f)
+                            drawLine(ink, Offset(w * 0.9f, h * 0.9f), Offset(w * 0.1f, h * 0.9f), 1.4f)
+                            drawLine(ink, Offset(w * 0.1f, h * 0.9f), Offset(w * 0.1f, h * 0.1f), 1.4f)
+                            drawLine(ink, Offset(w * 0.5f, h * 0.15f), Offset(w * 0.5f, h * 0.85f), 1.4f)
+                            drawLine(ink, Offset(w * 0.25f, h * 0.4f), Offset(w * 0.75f, h * 0.4f), 1.4f)
+                            drawLine(ink, Offset(w * 0.3f, h * 0.65f), Offset(w * 0.7f, h * 0.65f), 1.4f)
+                        }
+                    }
+                }
                 IconButton(
                     onClick = onToggleSidebar,
                     modifier = Modifier
@@ -438,7 +470,7 @@ fun SidebarView(
                 contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
             ) {
                 Text(
-                    text = "🧹 Xoá sạch Cache & Data web",
+                    text = "🧹 Xoá lịch sử & dữ liệu tạm",
                     fontSize = 10.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1

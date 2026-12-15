@@ -352,6 +352,7 @@ fun AutoConfigDialog(
                         draft = draft.copy(pb = it)
                     }
                     AutoCheckRow("Boss tuần (Khiêu chiến + Nhận rương)", draft.wb, "auto_check_wb") { draft = draft.copy(wb = it) }
+                    AutoCheckRow("Boss Hoàng Kim Thế Giới (12h & 20h)", draft.worldBossHk, "auto_check_worldBossHk") { draft = draft.copy(worldBossHk = it) }
 
                     // 3. Ưu tiên sau khi hết hoạt động: Luyện Công (+ Chọn map) HOẶC Leo Tháp (Xa em ra / Bình thường)
                     AutoCheckRow(
@@ -538,7 +539,7 @@ AutoNumberRow(
                         testTag = "auto_check_evChristmasTree"
                     ) { draft = draft.copy(evChristmasTree = it) }
                     Text(
-                        text = "Chạy ngầm qua API sự kiện (không mở cửa sổ). Boss Tuyết Ma yêu cầu nhận thưởng ít nhất 1 chuyến Hộ tống trong ngày — nên bật kèm Hộ tống.",
+                        text = "Chạy ngầm theo lịch sự kiện (không mở bảng). Boss Tuyết Ma yêu cầu nhận thưởng ít nhất 1 chuyến Hộ tống trong ngày — nên bật kèm Hộ tống.",
                         color = Color(0xFF94A3B8),
                         fontSize = 8.5.sp,
                         modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
@@ -1361,7 +1362,7 @@ private fun AntiLagCornerSection(
                     )
                 )
                 Text(
-                    text = "Tự thoát góc lag / kẹt tường (ziczac 2 nhịp)",
+                    text = "Tự thoát góc lag / kẹt tường",
                     color = if (enabled) Color.White else Color(0xFFCBD5E1),
                     fontSize = 10.sp,
                     fontWeight = if (enabled) FontWeight.SemiBold else FontWeight.Normal,

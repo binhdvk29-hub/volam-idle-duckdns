@@ -34,12 +34,12 @@ class TabLayoutPlanTest {
     }
 
     @Test
-    fun fourColumnsFiveToEightUseTwoRowGrid() {
+    fun fourColumnsOverLimitClampsToFour() {
         for (n in 5..8) {
             val plan = TabLayoutPlan.planFor(ViewLayoutMode.FOUR_COLUMNS, n)
-            assertEquals(4, plan.cols)
-            assertEquals(2, plan.rows)
-            assertFalse("N=$n phải đi builder tổng quát", plan.useLegacyRow)
+            assertEquals("N=$n bị kẹp về 4 cột", 4, plan.cols)
+            assertEquals("N=$n bị kẹp về 1 hàng", 1, plan.rows)
+            assertTrue("Sau khi kẹp về 4 phải đi nhánh legacy", plan.useLegacyRow)
         }
     }
 
@@ -53,14 +53,10 @@ class TabLayoutPlanTest {
 
     @Test
     fun twoByTwoFillsRowsPerDesignTable() {
-        // 2×1, 2+1, 2×2, 2+2+1, 3×2, 2+2+2+1, 4×2
         assertEquals(1, TabLayoutPlan.planFor(ViewLayoutMode.TWO_BY_TWO, 2).rows)
         assertEquals(2, TabLayoutPlan.planFor(ViewLayoutMode.TWO_BY_TWO, 3).rows)
         assertEquals(2, TabLayoutPlan.planFor(ViewLayoutMode.TWO_BY_TWO, 4).rows)
-        assertEquals(3, TabLayoutPlan.planFor(ViewLayoutMode.TWO_BY_TWO, 5).rows)
-        assertEquals(3, TabLayoutPlan.planFor(ViewLayoutMode.TWO_BY_TWO, 6).rows)
-        assertEquals(4, TabLayoutPlan.planFor(ViewLayoutMode.TWO_BY_TWO, 7).rows)
-        assertEquals(4, TabLayoutPlan.planFor(ViewLayoutMode.TWO_BY_TWO, 8).rows)
+        assertEquals(2, TabLayoutPlan.planFor(ViewLayoutMode.TWO_BY_TWO, 8).rows)
     }
 
     @Test

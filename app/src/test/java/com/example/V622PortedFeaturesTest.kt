@@ -207,7 +207,11 @@ class V622PortedFeaturesTest {
         assertTrue(script.contains("dtCanUseLdt"))
         assertTrue(script.contains("mode_finish_farm"))
         assertTrue(script.contains("st_wait_sync"))
-        assertTrue(script.contains("vlmauto-102"))
+        assertTrue(script.contains("vlmauto-103"))
+        assertTrue(script.contains("worldBossHk"))
+        assertTrue(script.contains("aroundActive"))
+        assertTrue(script.contains("__VLM_WORLD_BOSS__"))
+        assertEquals(4, com.example.model.TabLimits.HARD_MAX)
         assertTrue(script.contains("txLive.rewardBusy || txLive.pendingTx || txLive.storageFrozen"))
 
         val fakeGameSource = """
@@ -241,6 +245,8 @@ class V622PortedFeaturesTest {
         assertTrue(patchedGame.contains("Ba(itemKey, actualQty)"))
         assertTrue(patchedGame.contains("rewardBusy"))
         assertTrue(patchedGame.contains("storageFrozen"))
+        assertTrue(patchedGame.contains("aroundActive"))
+        assertTrue(patchedGame.contains("window.__VLM_WORLD_BOSS__"))
 
         val crlfPatchedGame = GameScriptInjector.patchGameScriptSource(fakeGameSource.replace("\n", "\r\n"))
         assertTrue(crlfPatchedGame.contains("window.__VLM_GAME_STATE__"))

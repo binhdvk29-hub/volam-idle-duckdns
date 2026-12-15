@@ -560,8 +560,30 @@ class GameTabManager(
                 )
             }
 
+            private fun scheduleMaintenanceReload(view: WebView?, statusMsg: String) {
+                if (!isTabActive[tabIndex] || !_isSystemRunning.value) return
+                lastMainFrameError[tabIndex] = 503
+                updateStatus(tabIndex, statusMsg)
+                retryRunnables[tabIndex]?.let { mainHandler.removeCallbacks(it) }
+                val retryRunnable = Runnable {
+                    retryRunnables[tabIndex] = null
+                    if (tabIndex >= tabCount) return@Runnable
+                    if (isTabActive[tabIndex] && _isSystemRunning.value) {
+                        val account = prefs.getAccount(tabIndex)
+                        val targetUrl = account.customUrl.ifBlank { prefs.getClusterUrl(prefs.getCluster()) }
+                        try {
+                            (webViews[tabIndex] ?: view)?.loadUrl(targetUrl)
+                        } catch (_: Exception) {}
+                    }
+                }
+                retryRunnables[tabIndex] = retryRunnable
+                mainHandler.postDelayed(retryRunnable, 45_000L)
+            }
+
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                 super.onPageStarted(view, url, favicon)
+                retryRunnables[tabIndex]?.let { mainHandler.removeCallbacks(it) }
+                retryRunnables[tabIndex] = null
                 lastMainFrameError[tabIndex] = null
                 lastScanHeartbeatMs[tabIndex] = System.currentTimeMillis()
                 if (tabGracefulStopping[tabIndex] && url != null && url != "about:blank") {
@@ -646,6 +668,28 @@ class GameTabManager(
                             }, 900L)
                         }
                     }
+                    if (lastMainFrameError[tabIndex] == null) {
+                        view?.evaluateJavascript(
+                            "(function(){try{if(document.getElementById('game'))return'';var t=(document.title||'')+' '+((document.body&&document.body.innerText)||'').slice(0,300);return /bảo trì|maintenance|service unavailable|503/i.test(t)?'MAINT':'';}catch(e){return'';}})()"
+                        ) { res ->
+                            if (res?.contains("MAINT") == true) {
+                                scheduleMaintenanceReload(view, "Máy chủ đang bảo trì — tự tải lại sau 45s")
+                            }
+                        }
+                    }
+                }
+            }
+
+            override fun onReceivedHttpError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                errorResponse: android.webkit.WebResourceResponse?
+            ) {
+                super.onReceivedHttpError(view, request, errorResponse)
+                if (request?.isForMainFrame != true || !isTabActive[tabIndex]) return
+                val code = errorResponse?.statusCode ?: 0
+                if (code == 502 || code == 503 || code == 504) {
+                    scheduleMaintenanceReload(view, "Máy chủ bảo trì ($code) — tự tải lại sau 45s")
                 }
             }
 

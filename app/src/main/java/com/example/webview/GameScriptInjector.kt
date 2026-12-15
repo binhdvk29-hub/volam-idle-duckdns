@@ -1294,6 +1294,7 @@ window.__VLM_GAME_STATE__ = {
     const pendingTx = safe(function () { return typeof localRewardPending === "function" && !!localRewardPending(); }, false);
     const rewardBusy = safe(function () { return typeof localRewardBusy !== "undefined" && !!localRewardBusy; }, false);
     const storageFrozen = safe(function () { return !!(window.localGameStorage && window.localGameStorage.frozen); }, false);
+    const aroundActive = safe(function () { return typeof localAroundEnabled === "function" && !!localAroundEnabled(); }, false);
     const enemyCount = safe(function () {
       return typeof _1 === "function"
         ? _1().filter(function (e) { return e && !e.dead && e.hp > 0; }).length
@@ -1387,6 +1388,7 @@ window.__VLM_GAME_STATE__ = {
       pendingTx: pendingTx,
       rewardBusy: rewardBusy,
       storageFrozen: storageFrozen,
+      aroundActive: aroundActive,
       kps: Number(o.kps) || 0,
       enemyCount: enemyCount,
       posX: posX,
@@ -1709,6 +1711,74 @@ window.__VLM_GAME_ACTIONS__ = {
       return { ok: false, reason: String(err && err.message ? err.message : err), bought: 0 };
     } finally {
       window.__vlmKnbBuyBusy = false;
+    }
+  }
+};
+
+window.__VLM_WORLD_BOSS__ = {
+  getStatus: async function () {
+    if (typeof o === "undefined" || !o || !o.fac || typeof localTradeApi !== "function" || typeof m0 !== "number") {
+      return { ok: false, reason: "not_ready" };
+    }
+    try {
+      const native = Boolean(window.localGameConfig && window.localGameConfig.worldBossNative === true);
+      const data = await localTradeApi((native ? "/api/world-boss/native/status?" : "/api/world-boss/status?") +
+        new URLSearchParams({ slot: m0, characterId: o.characterId }));
+      const boss = data && data.boss;
+      const live = Boolean(boss && boss.phase === "active" && data.serverNow < boss.endsAt);
+      const inArena = Boolean(
+        document.querySelector(".world-boss-native-hud") ||
+        (typeof l !== "undefined" && l && l.worldBoss && l.worldBoss.eventId)
+      );
+      return {
+        ok: true,
+        enabled: Boolean(data && data.enabled),
+        native: native,
+        live: live,
+        phase: boss ? boss.phase : "none",
+        participating: Boolean(data && data.me && data.me.participating),
+        inArena: inArena
+      };
+    } catch (err) {
+      return { ok: false, reason: String(err && err.message ? err.message : err) };
+    }
+  },
+  leaveInstanceIfNeeded: function () {
+    if (typeof l === "undefined" || !l) return false;
+    let exited = false;
+    if (l.tower && typeof Cs === "function") { Cs(false); exited = true; }
+    if (l.dg && typeof Qt === "function") { Qt(); exited = true; }
+    if (l.sat && typeof zs === "function") { zs(); exited = true; }
+    return exited;
+  },
+  openAndJoin: async function () {
+    if (typeof N1 !== "function") return { ok: false, reason: "no_fn" };
+    this.leaveInstanceIfNeeded();
+    N1("world-boss");
+    for (let i = 0; i < 12; i++) {
+      await new Promise((r) => setTimeout(r, 250));
+      const btn = document.getElementById("worldBossJoin");
+      if (btn && !btn.disabled) {
+        btn.click();
+        return { ok: true, joined: true };
+      }
+      if (document.getElementById("worldBossArena") || document.querySelector(".world-boss-native-hud")) {
+        return { ok: true, alreadyIn: true };
+      }
+    }
+    return { ok: false, reason: "join_btn_unavailable" };
+  },
+  closeArenaIfEnded: function () {
+    try {
+      if (typeof worldBossPresence !== "undefined" && worldBossPresence && typeof worldBossPresence.stop === "function") {
+        worldBossPresence.stop();
+      }
+      if (typeof worldBossBattle !== "undefined" && worldBossBattle && typeof worldBossBattle.close === "function") {
+        worldBossBattle.close();
+      }
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, reason: String(err && err.message ? err.message : err) };
     }
   }
 };

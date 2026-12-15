@@ -64,7 +64,7 @@ fun AccountDialog(
             containerColor = Color(0xD9121B17),
             title = {
                 Text(
-                    text = "Xoá sạch Cache & Data web?",
+                    text = "Xoá lịch sử & dữ liệu tạm?",
                     color = Color(0xFFF2D18C),
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold
@@ -72,9 +72,8 @@ fun AccountDialog(
             },
             text = {
                 Text(
-                    text = "Sẽ dừng các tab đang mở và xoá sạch Cache, Lịch sử web, Cookies, " +
-                        "LocalStorage, SessionStorage, IndexedDB và Service Worker của mọi tab để sửa lỗi dữ liệu. " +
-                        "Tài khoản đăng nhập & cấu hình Auto lưu trong app vẫn được giữ nguyên.",
+                    text = "Sẽ dừng các tab đang mở và xoá sạch lịch sử duyệt web cùng dữ liệu tạm của mọi tab để sửa lỗi. " +
+                        "Tài khoản đăng nhập & cấu hình Tự động lưu trong ứng dụng vẫn được giữ nguyên.",
                     color = Color(0xFFCBD5E1),
                     fontSize = 11.sp
                 )
@@ -88,7 +87,7 @@ fun AccountDialog(
                     colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFF34D399)),
                     modifier = Modifier.testTag("account_clear_cache_confirm")
                 ) {
-                    Text("Xoá sạch Data", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text("Xoá dữ liệu tạm", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -170,7 +169,7 @@ fun AccountDialog(
                 OutlinedTextField(
                     value = username,
                     onValueChange = { username = it },
-                    label = { Text("Tài khoản (Username)", fontSize = 11.sp) },
+                    label = { Text("Tài khoản", fontSize = 11.sp) },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = Color(0xFFF2D18C),
@@ -190,7 +189,7 @@ fun AccountDialog(
                 OutlinedTextField(
                     value = password,
                     onValueChange = { password = it },
-                    label = { Text("Mật khẩu (Password)", fontSize = 11.sp) },
+                    label = { Text("Mật khẩu", fontSize = 11.sp) },
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
                     colors = OutlinedTextFieldDefaults.colors(
@@ -316,7 +315,7 @@ fun AccountDialog(
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFF2D18C)),
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
                 ) {
-                    Text("🧹 Xoá sạch Cache & Data web (giữ tài khoản)", fontSize = 10.5.sp)
+                    Text("🧹 Xoá lịch sử & dữ liệu tạm (giữ tài khoản)", fontSize = 10.5.sp)
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))

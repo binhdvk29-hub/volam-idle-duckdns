@@ -485,7 +485,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         runCatching {
             Toast.makeText(
                 getApplication(),
-                "🧹 Đang dừng tab và xoá sạch Cache & Data web...",
+                "🧹 Đang dừng tab và xoá lịch sử & dữ liệu tạm...",
                 Toast.LENGTH_SHORT
             ).show()
         }
@@ -493,7 +493,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             runCatching {
                 Toast.makeText(
                     getApplication(),
-                    "✅ Đã xoá sạch Cache, Cookies, IndexedDB & LocalStorage (giữ tài khoản & Auto)",
+                    "✅ Đã xoá sạch lịch sử & dữ liệu duyệt web (giữ tài khoản & Tự động)",
                     Toast.LENGTH_LONG
                 ).show()
             }

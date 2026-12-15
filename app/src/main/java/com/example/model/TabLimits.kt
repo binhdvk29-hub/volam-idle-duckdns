@@ -20,8 +20,8 @@ object TabLimits {
     /** Trần khuyến nghị: 4 renderer ≈ 1.2 GB. Vượt mức này mới cần cảnh báo + hạ FPS. */
     const val RECOMMENDED_MAX = 4
 
-    /** Yêu cầu sản phẩm. */
-    const val HARD_MAX = 8
+    /** Giới hạn tối đa 4 tab / 4 tài khoản. */
+    const val HARD_MAX = 4
 
     /** Kích thước cố định của mọi mảng theo index tab. */
     const val SLOT_COUNT = 8

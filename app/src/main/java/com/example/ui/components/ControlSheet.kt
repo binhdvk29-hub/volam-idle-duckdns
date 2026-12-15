@@ -482,7 +482,7 @@ fun ControlSheet(
                         )
                     }
 
-                    // Hàng 3: SỐ TAB 1..8
+                    // Hàng 3: SỐ TAB (tối đa 4)
                     TabCountStepper(
                         tabCount = tabCount,
                         maxTabCount = maxTabCount,
@@ -491,11 +491,7 @@ fun ControlSheet(
                             onInteract()
                             val next = tabCount + 1
                             if (next <= maxTabCount) {
-                                if (next > TabLimits.RECOMMENDED_MAX && !tabCountWarnShown) {
-                                    pendingGrow = next
-                                } else {
-                                    onSetTabCount(next)
-                                }
+                                onSetTabCount(next)
                             }
                         },
                         onRequestDecrease = {
@@ -814,7 +810,7 @@ fun ControlSheet(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "🔍 Zoom T${tabIndex + 1}",
+                            text = "🔍 Thu phóng T${tabIndex + 1}",
                             color = TextMuted,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -1120,7 +1116,7 @@ private fun TabCountStepper(
             )
         }
 
-        if (tabCount > TabLimits.RECOMMENDED_MAX) {
+        if (false && tabCount > TabLimits.RECOMMENDED_MAX) {
             Text(
                 text = stringResource(R.string.tab_count_warn_inline),
                 color = Color(0xFFFCD34D),
@@ -1130,7 +1126,7 @@ private fun TabCountStepper(
             )
         }
 
-        if (isLowRam && tabCount >= maxTabCount) {
+        if (false && isLowRam && tabCount >= maxTabCount) {
             Text(
                 text = stringResource(R.string.tab_count_low_ram_block),
                 color = Color(0xFFFCA5A5),
