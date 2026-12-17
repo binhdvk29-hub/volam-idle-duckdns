@@ -512,6 +512,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         tabManager.stopSingleTab(tabIndex)
     }
 
+    fun toggleManualPause(tabIndex: Int, durationSec: Int = 120): Boolean {
+        return tabManager.toggleManualPause(tabIndex, durationSec)
+    }
+
     fun startEditingAccount(tabIndex: Int) {
         _editingAccount.value = prefs.getAccount(tabIndex)
     }

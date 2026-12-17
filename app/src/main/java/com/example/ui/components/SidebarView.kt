@@ -257,7 +257,11 @@ fun SidebarView(
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
+
+            EventCountdownBanner()
+
+            Spacer(modifier = Modifier.height(6.dp))
 
             Text(
                 text = "DANH SÁCH NHÂN VẬT ($tabCount TAB)",
@@ -289,7 +293,11 @@ fun SidebarView(
 
             Spacer(modifier = Modifier.height(10.dp))
             HorizontalDivider(color = Color(0xCC262015), thickness = 1.dp)
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
+
+            EventCountdownBanner()
+
+            Spacer(modifier = Modifier.height(6.dp))
 
             val activeStats = characterStatsList.getOrElse(selectedTabIndex) { CharacterStats(tabIndex = selectedTabIndex) }
             Text(
@@ -329,7 +337,11 @@ fun SidebarView(
 
             Spacer(modifier = Modifier.height(10.dp))
             HorizontalDivider(color = Color(0xCC262015), thickness = 1.dp)
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
+
+            EventCountdownBanner()
+
+            Spacer(modifier = Modifier.height(6.dp))
 
             SyncedToggleCheckboxRow(
                 label = "Màn hình đen",
@@ -405,7 +417,11 @@ fun SidebarView(
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
+
+            EventCountdownBanner()
+
+            Spacer(modifier = Modifier.height(6.dp))
 
             Row(
                 modifier = Modifier
@@ -563,8 +579,20 @@ fun CharacterCard(
                 )
             }
 
+            val metricsParts = buildList {
+                if (stats.expPerHourPct > 0) {
+                    val expTxt = if (stats.expPerHourPct >= 100) {
+                        "+${"%.1f".format(java.util.Locale.US, stats.expPerHourPct / 100.0)} Lv/h"
+                    } else {
+                        "+${stats.expPerHourPct}%/h"
+                    }
+                    add(expTxt)
+                }
+                if (stats.recoveryCount > 0) add("↻${stats.recoveryCount}")
+            }
+            val metricPrefix = if (metricsParts.isNotEmpty()) "${metricsParts.joinToString(" • ")} | " else ""
             Text(
-                text = "Phái: ${stats.sect} | Cấp ${stats.level} - ${stats.expPercent}",
+                text = "Phái: ${stats.sect} | Cấp ${stats.level} - ${stats.expPercent} | ${metricPrefix}${stats.daTauQuest}",
                 color = Color(0xFFCBD5E1),
                 fontSize = 10.sp,
                 maxLines = 1,
@@ -604,6 +632,51 @@ fun CharacterCard(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun EventCountdownBanner() {
+    val nowMs = System.currentTimeMillis()
+    val vnCal = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("GMT+7")).apply {
+        timeInMillis = nowMs
+    }
+    val curMin = vnCal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + vnCal.get(java.util.Calendar.MINUTE)
+    val curSec = vnCal.get(java.util.Calendar.SECOND)
+
+    fun nextLabel(slots: List<Triple<Int, Int, Int>>): String {
+        var bestSec = Int.MAX_VALUE
+        for ((hh, mm, dur) in slots) {
+            val start = hh * 60 + mm
+            if (curMin in start until (start + dur)) return "ĐANG MỞ"
+            var diffMin = start - curMin
+            if (diffMin <= 0) diffMin += 24 * 60
+            val wait = diffMin * 60 - curSec
+            if (wait < bestSec) bestSec = wait
+        }
+        val h = bestSec / 3600
+        val m = (bestSec % 3600) / 60
+        return if (h > 0) "${h}h${"%02d".format(m)}m" else "${m}m"
+    }
+
+    val tgText = nextLabel(listOf(Triple(12, 0, 35), Triple(20, 0, 35)))
+    val hkText = nextLabel(listOf(Triple(12, 0, 20), Triple(15, 30, 20), Triple(19, 30, 20), Triple(22, 0, 20)))
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(4.dp),
+        color = Color(0xCC16201C),
+        border = BorderStroke(1.dp, Color(0xFF5A4929))
+    ) {
+        Text(
+            text = "🐉 Boss TG: $tgText  •  👹 Boss HK: $hkText",
+            color = Color(0xFFF2D18C),
+            fontSize = 9.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
+        )
     }
 }
 

@@ -32,7 +32,10 @@ data class CharacterStats(
     val tasksCompleted: String = "",
     val currentMode: String = "Mặc định",
     val lastStatus: String = "Chờ mở tab (Idle)",
-    val lastUpdateEpoch: Long = System.currentTimeMillis()
+    val lastUpdateEpoch: Long = System.currentTimeMillis(),
+    val expPerHourPct: Int = 0,
+    val recoveryCount: Int = 0,
+    val manualPauseUntilMs: Long = 0L
 )
 
 data class NetworkDataInfo(

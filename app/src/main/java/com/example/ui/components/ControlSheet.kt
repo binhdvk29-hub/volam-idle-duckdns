@@ -130,6 +130,8 @@ fun ControlSheet(
     updateStatusLabel: String = "🔄 Cập nhật",
     updateBadgeSymbol: String? = null,
     onCheckUpdate: () -> Unit = {},
+    isManualPausedTab: Boolean = false,
+    onToggleManualPauseTab: () -> Unit = {},
     gameLogs: List<String> = emptyList(),
     onClearGameLogs: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -776,6 +778,27 @@ fun ControlSheet(
                         onClick = {
                             onInteract()
                             onOpenAutoConfig()
+                        }
+                    )
+
+                    // Hàng 7b: ✋ Tạm nhường Auto 2 phút để thao tác tay
+                    SheetButton(
+                        label = if (isManualPausedTab) {
+                            "✋ Đang tạm dừng (Tab ${tabIndex + 1}) · Bấm để tiếp tục"
+                        } else {
+                            "✋ Thủ công 2p (Tab ${tabIndex + 1}) · Nhường Auto"
+                        },
+                        fill = if (isManualPausedTab) Color(0xFF92400E) else Color(0xB818231E),
+                        contentColor = if (isManualPausedTab) Color(0xFFFDE68A) else Color.White,
+                        borderColor = if (isManualPausedTab) Color(0xFFF59E0B) else Color(0xFF5A4929),
+                        fontSize = 10.5.sp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(38.dp)
+                            .testTag("sheet_manual_pause_tab"),
+                        onClick = {
+                            onInteract()
+                            onToggleManualPauseTab()
                         }
                     )
 

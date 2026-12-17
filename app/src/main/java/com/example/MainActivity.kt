@@ -446,6 +446,8 @@ fun MainScreen(
                     viewModel.setTabZoomPercent(controlSheetTabIndex, zoom)
                 },
                 isTestChannel = viewModel.isTestChannel,
+                isManualPausedTab = sheetTabStats.manualPauseUntilMs > System.currentTimeMillis(),
+                onToggleManualPauseTab = { viewModel.toggleManualPause(controlSheetTabIndex, 120) },
                 gameLogs = gameLogs,
                 onClearGameLogs = { viewModel.clearGameLogs() },
                 updateStatusLabel = when (val u = updateState) {

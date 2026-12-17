@@ -207,7 +207,10 @@ class V622PortedFeaturesTest {
         assertTrue(script.contains("dtCanUseLdt"))
         assertTrue(script.contains("mode_finish_farm"))
         assertTrue(script.contains("st_wait_sync"))
-        assertTrue(script.contains("vlmauto-104"))
+        assertTrue(script.contains("vlmauto-105"))
+        assertTrue(script.contains("__vlmManualPauseUntil"))
+        assertTrue(script.contains("world-boss-native-hud"))
+        assertTrue(script.contains("worldBossHkPrev"))
         assertTrue(script.contains("runWithTxLock"))
         assertTrue(script.contains("worldBossHk"))
         assertTrue(script.contains("aroundActive"))
@@ -277,8 +280,10 @@ class V622PortedFeaturesTest {
         assertTrue(watchdog.contains("sessionEndedNotice"))
         assertTrue(watchdog.contains("equipmentRecoveryNotice"))
         assertTrue(watchdog.contains("Đăng nhập lại"))
-        assertTrue(watchdog.contains("khôi phục trang bị"))
+        assertTrue(watchdog.contains("lưu bản gốc và khôi phục trang bị"))
+        assertTrue(watchdog.contains("__vlm_equip_recover_win_start"))
         assertTrue(watchdog.contains("localRewardRetry"))
+        assertTrue(watchdog.contains("localEquipmentSourceActive"))
         assertTrue(watchdog.contains("REWARD_BLOCKER_DEADLOCK_RELOAD"))
         assertTrue(watchdog.contains("REWARD_BLOCKER_RELOAD_TIMEOUT"))
         assertTrue(watchdog.contains("REWARD_BLOCKER_MAXED"))
@@ -299,5 +304,17 @@ class V622PortedFeaturesTest {
         assertTrue(clearScript.contains("indexedDB.databases"))
         assertTrue(clearScript.contains("caches.keys"))
         assertTrue(clearScript.contains("serviceWorker"))
+
+        val fpsScript = GameScriptInjector.buildFpsLimiterScript(30, false)
+        assertTrue(fpsScript.contains("__VLM_MASK_NATIVE__"))
+        assertTrue(fpsScript.contains("RTCPeerConnection"))
+
+        val patchedCode = GameScriptInjector.patchGameScriptSource(
+            "  prepare: async function () {\n    if (!window.localGameLoading) return;\n    await window.localGameLoading.preload(this);\n    window.localGameLoading.finish();\n  },\n  collect: function () {\n    const urls = new Set(Object.keys(of));\n"
+        )
+        assertTrue(patchedCode.contains("if (window.__VLM_SKIP_DRAW__) { window.localGameLoading.finish(); return; }"))
+        assertTrue(patchedCode.contains("if (window.__VLM_SKIP_DRAW__) return [];"))
+        assertTrue(patchedCode.contains("typeof T4 === \"number\""))
+        assertTrue(patchedCode.contains("const serverAuth = typeof localEquipmentSourceActive === \"function\" && localEquipmentSourceActive();"))
     }
 }

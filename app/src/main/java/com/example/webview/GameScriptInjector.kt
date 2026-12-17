@@ -194,10 +194,10 @@ object GameScriptInjector {
                 $kickHook
                 var nowEq = Date.now();
                 if (!window.__vlmEquipSeenAt) window.__vlmEquipSeenAt = nowEq;
-                if (nowEq - window.__vlmEquipSeenAt < 1200) return "EQUIPMENT_RECOVERY_WAIT";
+                if (nowEq - window.__vlmEquipSeenAt < 400) return "EQUIPMENT_RECOVERY_WAIT";
                 var sqlEl = document.getElementById('sqliteStatus');
                 var sqlTxt = sqlEl ? (sqlEl.textContent || '').replace(/\s+/g, ' ').trim() : '';
-                var hasFatalEqErr = /không hợp lệ|trùng trang bị|đã bị xóa|thế hệ save đã đổi|không thể tự khôi phục|không còn uid|chưa xác nhận|revision đã đổi|phiên chơi đã kết thúc/i.test(sqlTxt);
+                var hasFatalEqErr = /dữ liệu nhân vật nén.*không hợp lệ|trùng trang bị|đã bị xóa|danh tính nhân vật đã đổi|rương đã thay đổi|thế hệ save đã đổi|không thể tự khôi phục|không còn uid|phiên chơi đã kết thúc/i.test(sqlTxt);
                 if (hasFatalEqErr) {
                     var prevLogged = '';
                     try { prevLogged = sessionStorage.getItem('__vlm_equip_err_logged') || ''; } catch (eEq0) {}
@@ -209,38 +209,56 @@ object GameScriptInjector {
                     }
                     return "EQUIPMENT_RECOVERY_ERROR";
                 }
-                var lastEqAt = 0, eqCnt = 0;
+                var lastEqAt = 0, eqCnt = 0, eqWinStart = 0;
                 try {
                     lastEqAt = parseInt(sessionStorage.getItem('__vlm_equip_recover_at') || '0', 10) || 0;
                     eqCnt = parseInt(sessionStorage.getItem('__vlm_equip_recover_cnt') || '0', 10) || 0;
+                    eqWinStart = parseInt(sessionStorage.getItem('__vlm_equip_recover_win_start') || '0', 10) || 0;
                 } catch (eEq2) {}
-                if (eqCnt >= 2) {
-                    if (!window.__vlmEquipMaxWarned) {
-                        window.__vlmEquipMaxWarned = true;
-                        if (window.AndroidBridge && window.AndroidBridge.onGameLog) {
-                            window.AndroidBridge.onGameLog(tabIdx, "⚠️ Khôi phục trang bị chưa thành công sau 2 lần — giữ màn hình để bạn kiểm tra/tải bản gốc");
-                        }
-                    }
-                    return "EQUIPMENT_RECOVERY_MAXED";
+                if (!eqWinStart || nowEq - eqWinStart > 600000) {
+                    eqWinStart = nowEq;
+                    eqCnt = 0;
                 }
-                if (nowEq - lastEqAt < 25000) return "EQUIPMENT_RECOVERY_COOLDOWN";
+                if (eqCnt >= 4) {
+                    if (nowEq - lastEqAt < 90000) {
+                        if (!window.__vlmEquipMaxWarned) {
+                            window.__vlmEquipMaxWarned = true;
+                            if (window.AndroidBridge && window.AndroidBridge.onGameLog) {
+                                window.AndroidBridge.onGameLog(tabIdx, "⚠️ Khôi phục trang bị 4 lần chưa xong — tạm nghỉ 90s trước khi thử lại");
+                            }
+                        }
+                        return "EQUIPMENT_RECOVERY_PAUSE_WAIT";
+                    }
+                    eqWinStart = nowEq;
+                    eqCnt = 0;
+                    window.__vlmEquipMaxWarned = false;
+                }
+                var eqCooldownMs = eqCnt === 0 ? 0 : (eqCnt === 1 ? 10000 : (eqCnt === 2 ? 20000 : 35000));
+                if (lastEqAt && nowEq - lastEqAt < eqCooldownMs) return "EQUIPMENT_RECOVERY_COOLDOWN";
                 var eqBtn = null;
                 var eqBtns = eqNotice.querySelectorAll('button');
                 for (var ei = 0; ei < eqBtns.length; ei++) {
-                    if (/khôi phục trang bị/i.test(eqBtns[ei].textContent || '')) { eqBtn = eqBtns[ei]; break; }
+                    var bt = eqBtns[ei].textContent || '';
+                    if (/lưu bản gốc và khôi phục trang bị/i.test(bt)) { eqBtn = eqBtns[ei]; break; }
+                    if (!eqBtn && /khôi phục trang bị/i.test(bt)) { eqBtn = eqBtns[ei]; }
                 }
                 if (eqBtn && typeof eqBtn.click === 'function') {
                     try {
                         sessionStorage.setItem('__vlm_equip_recover_at', String(nowEq));
                         sessionStorage.setItem('__vlm_equip_recover_cnt', String(eqCnt + 1));
+                        sessionStorage.setItem('__vlm_equip_recover_win_start', String(eqWinStart));
                     } catch (eEq3) {}
                     if (window.AndroidBridge && window.AndroidBridge.onGameLog) {
-                        window.AndroidBridge.onGameLog(tabIdx, "⚠️ Lệch dữ liệu trang bị (#equipmentRecoveryNotice) — tự lưu bản gốc & khôi phục...");
+                        window.AndroidBridge.onGameLog(tabIdx, "⚠️ Lệch dữ liệu trang bị (#equipmentRecoveryNotice) — tự bấm [Lưu bản gốc và khôi phục trang bị]...");
                     }
+                    window.__vlmRecoveryCount = (window.__vlmRecoveryCount || 0) + 1;
                     eqBtn.click();
                     return "EQUIPMENT_RECOVERY_CLICKED";
                 }
                 return "EQUIPMENT_RECOVERY_WAIT";
+            } else {
+                window.__vlmEquipSeenAt = 0;
+                window.__vlmEquipMaxWarned = false;
             }
             var rwBlocker = __vlmFindRewardBlocker();
             if (rwBlocker) {
@@ -287,6 +305,7 @@ object GameScriptInjector {
                         window.__vlmRwHealthPending = false;
                         if (r && r.ok) {
                             rwRecordReload();
+                            window.__vlmRecoveryCount = (window.__vlmRecoveryCount || 0) + 1;
                             if (window.AndroidBridge && window.AndroidBridge.onGameLog) {
                                 window.AndroidBridge.onGameLog(tabIdx, logMsg);
                             }
@@ -342,12 +361,22 @@ object GameScriptInjector {
                 window.__vlmRewardMaxWarned = false;
                 if (__vlmIsReallyInGame()) {
                     if (!window.__vlmInGameCleanSince) window.__vlmInGameCleanSince = Date.now();
-                    else if (Date.now() - window.__vlmInGameCleanSince >= 120000) {
-                        try {
-                            if (sessionStorage.getItem('__vlm_rw_reload_cnt') !== '0') {
-                                sessionStorage.setItem('__vlm_rw_reload_cnt', '0');
-                            }
-                        } catch (eRwClr) {}
+                    else {
+                        var cleanMs = Date.now() - window.__vlmInGameCleanSince;
+                        if (cleanMs >= 60000) {
+                            try {
+                                sessionStorage.removeItem('__vlm_equip_recover_cnt');
+                                sessionStorage.removeItem('__vlm_equip_recover_win_start');
+                                sessionStorage.removeItem('__vlm_equip_err_logged');
+                            } catch (eEqClr) {}
+                        }
+                        if (cleanMs >= 120000) {
+                            try {
+                                if (sessionStorage.getItem('__vlm_rw_reload_cnt') !== '0') {
+                                    sessionStorage.setItem('__vlm_rw_reload_cnt', '0');
+                                }
+                            } catch (eRwClr) {}
+                        }
                     }
                 } else {
                     window.__vlmInGameCleanSince = 0;
@@ -1367,7 +1396,7 @@ window.__VLM_GAME_STATE__ = {
       return { login: y.login | 0, lvms: y.lvms | 0, chest: y.chest | 0 };
     }, null);
     const ldtMua = safe(function () { return typeof C4 === "function" ? (C4().n | 0) : 0; }, 0);
-    const ldtMax = safe(function () { return typeof S4 === "number" ? (S4 | 0) : 5; }, 5);
+    const ldtMax = safe(function () { return typeof T4 === "number" ? (T4 | 0) : 100; }, 100);
     const knbBoughtToday = safe(function () { return typeof Ji === "function" ? (Ji().n | 0) : 0; }, 0);
     const knbDailyLimit = safe(function () { return typeof q7 === "number" ? (q7 | 0) : 1000; }, 1000);
     const goldNow = safe(function () { return Number(o.gold) || 0; }, 0);
@@ -1465,6 +1494,11 @@ window.__VLM_GAME_ACTIONS__ = {
     if (typeof o === "undefined" || !o || !o.fac || typeof On !== "function") {
       return { ok: false, reason: "no_fn" };
     }
+    if ((typeof localRewardBusy !== "undefined" && localRewardBusy) ||
+        (typeof localRewardPending === "function" && localRewardPending()) ||
+        (window.localGameStorage && window.localGameStorage.frozen)) {
+      return { ok: false, reason: "tx_busy" };
+    }
     if (typeof l !== "undefined" && l && (l.dg || l.tower)) {
       return { ok: false, reason: "in_instance" };
     }
@@ -1474,6 +1508,7 @@ window.__VLM_GAME_ACTIONS__ = {
       const isUnlocked = function (z) {
         return typeof Wo === "function" ? !!Wo(z) : true;
       };
+      const serverAuth = typeof localEquipmentSourceActive === "function" && localEquipmentSourceActive();
       const enterZone = function (z, a, reasonMsg) {
         if (!isUnlocked(z)) return false;
         if (a > 0 && typeof Un !== "undefined" && Un[z] && Un[z][a - 1] &&
@@ -1483,10 +1518,12 @@ window.__VLM_GAME_ACTIONS__ = {
         }
         if (o.mode === "quest" || o.mode === "dg") o.mode = "farm";
         o.autoMap = false;
-        (o.zalt || (o.zalt = {}))[z] = a;
-        const ok = !!On(z, reasonMsg, false, true);
+        if (!serverAuth) {
+          (o.zalt || (o.zalt = {}))[z] = a;
+        }
+        const ok = !!On(z, reasonMsg, false, true, a);
         if (ok) {
-          if (typeof ${'$'} === "function") ${'$'}();
+          if (!serverAuth && typeof ${'$'} === "function") ${'$'}();
           if (typeof V === "function") V();
         }
         return ok;
@@ -1512,6 +1549,11 @@ window.__VLM_GAME_ACTIONS__ = {
     if (typeof o === "undefined" || !o || !o.fac) {
       return { ok: false, reason: "no_char" };
     }
+    if ((typeof localRewardBusy !== "undefined" && localRewardBusy) ||
+        (typeof localRewardPending === "function" && localRewardPending()) ||
+        (window.localGameStorage && window.localGameStorage.frozen)) {
+      return { ok: false, reason: "tx_busy" };
+    }
     try {
       const bat = [];
       if (enableDt && typeof nA === "function") {
@@ -1525,7 +1567,8 @@ window.__VLM_GAME_ACTIONS__ = {
         o.autoLdt = true;
         bat.push("ldt");
       }
-      if (bat.length && typeof ${'$'} === "function") ${'$'}();
+      const serverAuth = typeof localEquipmentSourceActive === "function" && localEquipmentSourceActive();
+      if (bat.length && !serverAuth && typeof ${'$'} === "function") ${'$'}();
       return { ok: true, bat: bat };
     } catch (err) {
       return { ok: false, reason: String(err && err.message ? err.message : err) };
@@ -1682,8 +1725,8 @@ window.__VLM_GAME_ACTIONS__ = {
     } else if (entry.gold > 0) {
       maxCan = Math.min(maxCan, Math.floor((Number(o.gold) || 0) / entry.gold));
     }
-    if (key === "ldt" && typeof S4 === "number" && typeof C4 === "function") {
-      maxCan = Math.min(maxCan, Math.max(0, (S4 | 0) - (C4().n | 0)));
+    if (key === "ldt" && typeof T4 === "number" && typeof C4 === "function") {
+      maxCan = Math.min(maxCan, Math.max(0, (T4 | 0) - (C4().n | 0)));
     }
     if (maxCan <= 0) return { ok: false, reason: "limit_or_currency", n: 0 };
     window.__vlmKtcBuyBusy = true;
@@ -2253,6 +2296,34 @@ var __vlmRestoreScrolls = function (saved) {
             patched = patched.replace(flushAnchor, flushRepl)
         }
 
+        val preloadPrepareAnchor =
+            "  prepare: async function () {\n" +
+            "    if (!window.localGameLoading) return;\n" +
+            "    await window.localGameLoading.preload(this);\n" +
+            "    window.localGameLoading.finish();\n" +
+            "  },"
+        val preloadPrepareRepl =
+            "  prepare: async function () {\n" +
+            "    if (!window.localGameLoading) return;\n" +
+            "    if (window.__VLM_SKIP_DRAW__) { window.localGameLoading.finish(); return; }\n" +
+            "    await window.localGameLoading.preload(this);\n" +
+            "    window.localGameLoading.finish();\n" +
+            "  },"
+        if (patched.contains(preloadPrepareAnchor)) {
+            patched = patched.replace(preloadPrepareAnchor, preloadPrepareRepl)
+        }
+
+        val preloadCollectAnchor =
+            "  collect: function () {\n" +
+            "    const urls = new Set(Object.keys(of));"
+        val preloadCollectRepl =
+            "  collect: function () {\n" +
+            "    if (window.__VLM_SKIP_DRAW__) return [];\n" +
+            "    const urls = new Set(Object.keys(of));"
+        if (patched.contains(preloadCollectAnchor)) {
+            patched = patched.replace(preloadCollectAnchor, preloadCollectRepl)
+        }
+
         return patched
     }
 
@@ -2419,6 +2490,7 @@ var __vlmRestoreScrolls = function (saved) {
                         sessionStorage.removeItem('__vlm_session_reload_cnt');
                         sessionStorage.removeItem('__vlm_session_reload_win_start');
                         sessionStorage.removeItem('__vlm_equip_recover_cnt');
+                        sessionStorage.removeItem('__vlm_equip_recover_win_start');
                         sessionStorage.removeItem('__vlm_equip_err_logged');
                     } catch (eClr) {}
                     if (window.AndroidBridge && window.AndroidBridge.onInGameDetected) {
@@ -2572,7 +2644,15 @@ var __vlmRestoreScrolls = function (saved) {
                                 if (window.AndroidBridge && window.AndroidBridge.onGameLog) {
                                     window.AndroidBridge.onGameLog(tabIdx, "🔄 Toàn map không có quái (10s) — tự tải lại tab...");
                                 }
-                                try { if (typeof $ === 'function' && (!window.localGameStorage || !window.localGameStorage.frozen)) $(); } catch (eEmpS) {}
+                                try {
+                                    if (typeof $ === 'function' &&
+                                        !(typeof localEquipmentSourceActive === 'function' && localEquipmentSourceActive()) &&
+                                        !(typeof localRewardBusy !== 'undefined' && localRewardBusy) &&
+                                        !(typeof localRewardPending === 'function' && localRewardPending()) &&
+                                        (!window.localGameStorage || !window.localGameStorage.frozen)) {
+                                        $();
+                                    }
+                                } catch (eEmpS) {}
                                 try { location.reload(); } catch (eEmpR) {}
                             }
                         }).catch(function() { window.__vlmEmptyMapHealthPending = false; });
@@ -3058,6 +3138,23 @@ var __vlmRestoreScrolls = function (saved) {
                 } catch(e) {}
 
                 if (window.AndroidBridge && window.AndroidBridge.onGameStateScanned) {
+                    var expPerHourPct = 0;
+                    try {
+                        var curLvN = parseInt(level, 10) || 0;
+                        var curXpN = parseFloat(expPercent) || 0;
+                        if (curLvN > 0) {
+                            var totPct = curLvN * 100 + curXpN;
+                            var nowExpTs = Date.now();
+                            if (!window.__vlmExpBaseline || totPct < window.__vlmExpBaseline.total) {
+                                window.__vlmExpBaseline = { total: totPct, at: nowExpTs };
+                            } else {
+                                var elapExpSec = (nowExpTs - window.__vlmExpBaseline.at) / 1000;
+                                if (elapExpSec >= 45) {
+                                    expPerHourPct = Math.max(0, Math.round(((totPct - window.__vlmExpBaseline.total) / elapExpSec) * 3600));
+                                }
+                            }
+                        }
+                    } catch (eExp) {}
                     window.AndroidBridge.onGameStateScanned(tabIdx, JSON.stringify({
                         isOnline: true,
                         characterName: charName,
@@ -3070,7 +3167,9 @@ var __vlmRestoreScrolls = function (saved) {
                         bossHoangKim: bossHoangKim,
                         daTauQuest: daTauQuest,
                         tasksCompleted: tasksStr,
-                        lastStatus: statusMsg
+                        lastStatus: statusMsg,
+                        expPerHourPct: expPerHourPct,
+                        recoveryCount: window.__vlmRecoveryCount || 0
                     }));
                 }
                 return "SCANNED_SUCCESS";
@@ -3384,13 +3483,59 @@ var __vlmRestoreScrolls = function (saved) {
 
             let lastFrameTime = performance.now();
             let virtualTime = lastFrameTime;
+            if (!window.__VLM_MASK_NATIVE__) {
+                try {
+                    const nativeToStringMap = new WeakMap();
+                    const origFnToString = Function.prototype.toString;
+                    const maskedFnToString = function() {
+                        if (nativeToStringMap.has(this)) return nativeToStringMap.get(this);
+                        return origFnToString.apply(this, arguments);
+                    };
+                    nativeToStringMap.set(maskedFnToString, 'function toString() { [native code] }');
+                    Function.prototype.toString = maskedFnToString;
+                    window.__VLM_MASK_NATIVE__ = function(fn, name) {
+                        if (typeof fn !== 'function') return fn;
+                        const sig = 'function ' + (name || fn.name || '') + '() { [native code] }';
+                        nativeToStringMap.set(fn, sig);
+                        try {
+                            Object.defineProperty(fn, 'toString', {
+                                value: function() { return sig; },
+                                configurable: true,
+                                writable: true
+                            });
+                        } catch (eDef) {}
+                        return fn;
+                    };
+                } catch (eMask) {}
+            }
+
+            try {
+                ['RTCPeerConnection', 'webkitRTCPeerConnection'].forEach(function(rtcName) {
+                    const OrigRtc = window[rtcName];
+                    if (typeof OrigRtc !== 'function' || OrigRtc.__vlmGuarded) return;
+                    const WrappedRtc = function(cfg, mediaConstraints) {
+                        const safeCfg = (cfg && typeof cfg === 'object') ? Object.assign({}, cfg) : {};
+                        safeCfg.iceServers = [];
+                        safeCfg.iceTransportPolicy = 'relay';
+                        return new OrigRtc(safeCfg, mediaConstraints);
+                    };
+                    WrappedRtc.__vlmGuarded = true;
+                    WrappedRtc.prototype = OrigRtc.prototype;
+                    try { Object.setPrototypeOf(WrappedRtc, OrigRtc); } catch (eProto) {}
+                    if (typeof window.__VLM_MASK_NATIVE__ === 'function') {
+                        window.__VLM_MASK_NATIVE__(WrappedRtc, rtcName);
+                    }
+                    window[rtcName] = WrappedRtc;
+                });
+            } catch (eRtc) {}
+
             const originalRAF = window.requestAnimationFrame ? window.requestAnimationFrame.bind(window) : null;
             const originalCAF = window.cancelAnimationFrame ? window.cancelAnimationFrame.bind(window) : null;
 
             const pendingRafHandles = new Map();
             let nextRafHandleId = 1;
 
-            window.requestAnimationFrame = function(callback) {
+            const wrappedFpsRaf = function(callback) {
                 const targetInterval = window.__targetFrameIntervalMs || 33;
                 const bgInterval = window.__isSleepMode ? 340 : 240;
                 const handleId = nextRafHandleId++;
@@ -3456,7 +3601,7 @@ var __vlmRestoreScrolls = function (saved) {
                 return handleId;
             };
 
-            window.cancelAnimationFrame = function(handleId) {
+            const wrappedFpsCaf = function(handleId) {
                 const handle = pendingRafHandles.get(handleId);
                 if (!handle) {
                     if (originalCAF) { try { originalCAF(handleId); } catch(e) {} }
@@ -3471,6 +3616,12 @@ var __vlmRestoreScrolls = function (saved) {
                 }
                 pendingRafHandles.delete(handleId);
             };
+            if (typeof window.__VLM_MASK_NATIVE__ === 'function') {
+                window.__VLM_MASK_NATIVE__(wrappedFpsRaf, 'requestAnimationFrame');
+                window.__VLM_MASK_NATIVE__(wrappedFpsCaf, 'cancelAnimationFrame');
+            }
+            window.requestAnimationFrame = wrappedFpsRaf;
+            window.cancelAnimationFrame = wrappedFpsCaf;
         })();
         """.trimIndent()
     }
@@ -4675,6 +4826,7 @@ var __vlmRestoreScrolls = function (saved) {
             function findSellConfirmBtn(excludeBtn, preExistingSet) {
                 const sel = 'button, [role="button"], a, input[type="button"], input[type="submit"], .btn, [onclick], div, span';
                 const overlayRoots = [
+                    document.getElementById('askBox'),
                     document.getElementById('cModal'),
                     document.getElementById('cfModal'),
                     document.getElementById('confirmModal'),

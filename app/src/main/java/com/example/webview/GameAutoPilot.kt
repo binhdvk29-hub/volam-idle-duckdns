@@ -635,7 +635,7 @@ class GameAutoPilot(
         private const val TICK_MS = 25_000L
         private const val FULL_EVERY = 5L
         private const val SWEEP_7M_MS = 7L * 60L * 1000L
-        const val SCRIPT_VER = "vlmauto-104"
+        const val SCRIPT_VER = "vlmauto-105"
         const val KNB_NGAY_MAX = 1000
     }
 
@@ -1771,6 +1771,7 @@ class GameAutoPilot(
     var g = graceMs || 3500;
     if (window.__isUserTouching) return true;
     var now = Date.now();
+    if (window.__vlmManualPauseUntil && now < window.__vlmManualPauseUntil) return true;
     if (A.saveGraceUntil && now < A.saveGraceUntil) {
       var svAt = A.saveTriggeredAt || 0;
       if ((A.userAt || 0) <= svAt && (A.touchK || 0) <= svAt) return false;
@@ -4382,14 +4383,16 @@ class GameAutoPilot(
       }
     }
 
-    // 1. Mua Lenh Bai Da Tau bang KNB (Ky Tran Cac) - chot xong khi dat max/ngay
+    // 1. Mua Lenh Bai Da Tau bang KNB (Ky Tran Cac) - gioi han an toan toi da 5/ngay de tranh mua nham 100 lan
     if (A.cfg.ldtMua && dayGet('ldtMuaDone') < 1) {
-      var remKtc0 = Math.max(0, (I.ldtMax | 0) - (I.ldtMua | 0));
+      var ldtDailyNeed = Math.max(0, 5 - (I.ldtUsed | 0) - (I.ldtCount | 0));
+      var remKtc0 = Math.min(ldtDailyNeed, Math.max(0, (I.ldtMax | 0) - (I.ldtMua | 0)));
       var wantN0 = remKtc0;
       if (wantN0 > 0 && ready('ldt', 35000)) {
         var got = 0, doi = false;
         for (var i = 0; i < 3; i++) {
-          var remKtc = Math.max(0, (I.ldtMax | 0) - (I.ldtMua | 0));
+          var ldtNeedStep = Math.max(0, 5 - (I.ldtUsed | 0) - (I.ldtCount | 0));
+          var remKtc = Math.min(ldtNeedStep, Math.max(0, (I.ldtMax | 0) - (I.ldtMua | 0)));
           var n = remKtc;
           if (n <= 0) break;
           var r = await api('muaKtc', { k: 'ldt', n: n });
@@ -7657,6 +7660,10 @@ class GameAutoPilot(
     return boughtTv;
   }
   async function cheDo(I) {
+    if (document.querySelector('.world-boss-native-hud')) {
+      A.antiLagStuckSince = 0;
+      return;
+    }
     var liveTop = (window.__VLM_GAME_STATE__ && typeof window.__VLM_GAME_STATE__.getLive === 'function')
       ? window.__VLM_GAME_STATE__.getLive()
       : null;
@@ -8017,7 +8024,7 @@ class GameAutoPilot(
         A.worldBossNextAt = Date.now() + 45000;
         var wbHkSt = await wbHkBridge.getStatus().catch(function () { return null; });
         if (wbHkSt && wbHkSt.ok && wbHkSt.enabled && wbHkSt.live) {
-          if (!bossHkPrevGet() && mode && mode !== 'dg') bossHkPrevSet(mode);
+          if (!A.worldBossHkPrev && mode && mode !== 'dg') A.worldBossHkPrev = mode;
           if (!wbHkSt.participating && !wbHkSt.inArena && typeof wbHkBridge.openAndJoin === 'function') {
             try { stealthObj().enter(); await wbHkBridge.openAndJoin(); } finally { stealthObj().leave(); }
           }
@@ -8026,6 +8033,15 @@ class GameAutoPilot(
         }
         if (wbHkSt && wbHkSt.ok && !wbHkSt.live && wbHkSt.inArena && typeof wbHkBridge.closeArenaIfEnded === 'function') {
           wbHkBridge.closeArenaIfEnded();
+        }
+      }
+      if (!inWorldBossWin && A.worldBossHkPrev && !I.dead) {
+        var prevWbM = A.worldBossHkPrev;
+        A.worldBossHkPrev = null;
+        if (typeof wbHkBridge.closeArenaIfEnded === 'function') wbHkBridge.closeArenaIfEnded();
+        if (prevWbM && mode !== prevWbM && (prevWbM === 'farm' || prevWbM === 'tower')) {
+          await switchMode(prevWbM);
+          return;
         }
       }
     }
@@ -8480,6 +8496,14 @@ class GameAutoPilot(
 
   async function tick() {
     if (!A.cfg.on) return;
+    if (window.__vlmManualPauseUntil && Date.now() < window.__vlmManualPauseUntil) {
+      A.antiLagStuckSince = 0;
+      return;
+    }
+    if (document.querySelector('.world-boss-native-hud')) {
+      A.antiLagStuckSince = 0;
+      return;
+    }
     if (A.busy) {
       if (A.saveGraceUntil && Date.now() < A.saveGraceUntil) A.pendingTick = true;
       return;
@@ -8559,12 +8583,12 @@ class GameAutoPilot(
             }
           }
         }
-        if (hasTries && (!liveWb || (!liveWb.inDg && !liveWb.inBattlefield))) {
-          if (liveWb && (liveWb.dead || (liveWb.town && (liveWb.tpCd || 0) > 0))) {
+        if ((hasTries || hasClaim) && (!liveWb || (!liveWb.inDg && !liveWb.inBattlefield))) {
+          if (hasTries && liveWb && (liveWb.dead || (liveWb.town && (liveWb.tpCd || 0) > 0))) {
             A._wbNextMs = Date.now() + 4000;
             return;
           }
-          if (liveWb && liveWb.inTower) {
+          if (hasTries && liveWb && liveWb.inTower) {
             if (actionsWb && typeof actionsWb.exitTowerForWb === 'function') {
               actionsWb.exitTowerForWb();
               note('Boss tuan: roi Thap tam de danh du luot');
@@ -8572,22 +8596,28 @@ class GameAutoPilot(
               return;
             }
           }
-          ensureGameAutoOn(false);
-          A.antiLagStuckSince = 0;
+          if (hasTries) {
+            ensureGameAutoOn(false);
+            A.antiLagStuckSince = 0;
+          }
           if (actionsWb && typeof actionsWb.challengeWeeklyBoss === 'function') {
-            var chWbRes = actionsWb.challengeWeeklyBoss();
-            if (chWbRes && chWbRes.challenged) {
-              A._wbFailCount = 0;
-              note('Boss tuan: dang vao khieu chien (' + ((liveWb.wb.tries | 0) + 1) + '/' + wbCap + ')');
-              A._wbNextMs = Date.now() + 5000;
-              return;
+            if (!hasTries) {
+              A._wbNextMs = Date.now() + 60000;
+            } else {
+              var chWbRes = actionsWb.challengeWeeklyBoss();
+              if (chWbRes && chWbRes.challenged) {
+                A._wbFailCount = 0;
+                note('Boss tuan: dang vao khieu chien (' + ((liveWb.wb.tries | 0) + 1) + '/' + wbCap + ')');
+                A._wbNextMs = Date.now() + 5000;
+                return;
+              }
+              A._wbFailCount = (A._wbFailCount || 0) + 1;
+              if (A._wbFailCount < 3) {
+                A._wbNextMs = Date.now() + 6000;
+                return;
+              }
+              A._wbNextMs = Date.now() + 300000;
             }
-            A._wbFailCount = (A._wbFailCount || 0) + 1;
-            if (A._wbFailCount < 3) {
-              A._wbNextMs = Date.now() + 6000;
-              return;
-            }
-            A._wbNextMs = Date.now() + 300000;
           } else {
             A._wbNextMs = Date.now() + 300000;
             A.busy = true;
@@ -8614,7 +8644,7 @@ class GameAutoPilot(
                     await new Promise(function(r) { setTimeout(r, 350); });
                   }
                   var wbGo = document.getElementById('wbGo');
-                  if (wbGo && !wbGo.disabled) {
+                  if (hasTries && wbGo && !wbGo.disabled) {
                     wbGo.click();
                     note('Boss tuan: dang vao khieu chien');
                     A._wbNextMs = Date.now() + 5000;
@@ -8816,6 +8846,14 @@ class GameAutoPilot(
 
   async function checkAntiLagCorner() {
     if (!A.cfg.on || !A.cfg.antiLagCorner) {
+      A.antiLagStuckSince = 0;
+      return;
+    }
+    if (window.__vlmManualPauseUntil && Date.now() < window.__vlmManualPauseUntil) {
+      A.antiLagStuckSince = 0;
+      return;
+    }
+    if (document.querySelector('.world-boss-native-hud')) {
       A.antiLagStuckSince = 0;
       return;
     }
@@ -10545,7 +10583,7 @@ class GameAutoPilot(
         return;
       }
       if (cfg.evChristmasCheckIn) {
-        if (enabled && !s.daily.checked_in && s.wallet.attendance < 14) {
+        if (enabled && !s.daily.checked_in && s.wallet.attendance < 11) {
           var a1 = await bridge.runAction({ action: 'check-in' }, s.seasonId, false);
           if (a1 && a1.ok) {
             note('EV Noel: Diem danh +10 Chuong');
@@ -10585,7 +10623,7 @@ class GameAutoPilot(
             return;
           }
         }
-        if (!s.run && enabled && s.daily.runs < 3 && s.wallet.runs_started < 42) {
+        if (!s.run && enabled && s.daily.runs < 3 && s.wallet.runs_started < 33) {
           var aSt = await bridge.runAction({ action: 'start' }, s.seasonId, false);
           if (aSt && aSt.ok) {
             note('EV Noel: Bat dau Ho tong (' + (s.daily.runs + 1) + '/3)');

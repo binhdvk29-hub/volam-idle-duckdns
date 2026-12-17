@@ -441,6 +441,7 @@ class GameTabManager(
         cancelDesyncRecovery(i)
         try {
             val old = webViews[i]
+            old?.evaluateJavascript("try{window.localGameStorage&&typeof window.localGameStorage.flush==='function'&&window.localGameStorage.flush();}catch(e){}", null)
             (old?.parent as? ViewGroup)?.removeView(old)
         } catch (_: Exception) {}
         try {
@@ -1082,6 +1083,7 @@ class GameTabManager(
         val wv = webViews[tabIndex]
         if (wv != null) {
             try {
+                wv.evaluateJavascript("try{window.localGameStorage&&typeof window.localGameStorage.flush==='function'&&window.localGameStorage.flush();}catch(e){}", null)
                 wv.stopLoading()
                 wv.loadUrl("about:blank")
                 if (pauseTimers) wv.pauseTimers()
@@ -1092,6 +1094,26 @@ class GameTabManager(
         setTabState(tabIndex, TabLifecycleState.OFFLINE)
         updateStatus(tabIndex, statusMsg)
         autoPilot.onTabRemoved(tabIndex)
+    }
+
+    fun toggleManualPause(tabIndex: Int, durationSec: Int = 120): Boolean {
+        if (tabIndex !in webViews.indices) return false
+        val currentList = _characterStatsList.value.toMutableList()
+        val prev = currentList.getOrNull(tabIndex) ?: return false
+        val now = System.currentTimeMillis()
+        val currentlyPaused = prev.manualPauseUntilMs > now
+        val nextUntil = if (currentlyPaused) 0L else now + durationSec * 1000L
+        webViews.getOrNull(tabIndex)?.evaluateJavascript(
+            "window.__vlmManualPauseUntil = $nextUntil;",
+            null
+        )
+        currentList[tabIndex] = prev.copy(
+            manualPauseUntilMs = nextUntil,
+            lastStatus = if (nextUntil > 0L) "✋ Tạm nhường Auto ${durationSec}s" else "🤖 Tiếp tục Tự động",
+            lastUpdateEpoch = now
+        )
+        _characterStatsList.value = currentList
+        return nextUntil > 0L
     }
 
     private fun beginGracefulStopTab(tabIndex: Int, pauseTimers: Boolean) {
@@ -1795,7 +1817,7 @@ class GameTabManager(
                             ? window.cancelAnimationFrame.bind(window)
                             : function() {};
 
-                        window.requestAnimationFrame = function(cb) {
+                        var wrappedUltraRaf = function(cb) {
                             var st = window.__vlmUltraLight;
                             if (!st || !st.on || typeof cb !== 'function') {
                                 return S.origRaf(cb);
@@ -1843,7 +1865,7 @@ class GameTabManager(
                             return fakeId;
                         };
 
-                        window.cancelAnimationFrame = function(id) {
+                        var wrappedUltraCaf = function(id) {
                             var st = window.__vlmUltraLight;
                             var entry = st && st.pending && st.pending[id];
                             if (entry) {
@@ -1855,6 +1877,12 @@ class GameTabManager(
                             }
                             return S.origCaf(id);
                         };
+                        if (typeof window.__VLM_MASK_NATIVE__ === 'function') {
+                            window.__VLM_MASK_NATIVE__(wrappedUltraRaf, 'requestAnimationFrame');
+                            window.__VLM_MASK_NATIVE__(wrappedUltraCaf, 'cancelAnimationFrame');
+                        }
+                        window.requestAnimationFrame = wrappedUltraRaf;
+                        window.cancelAnimationFrame = wrappedUltraCaf;
                     }
 
                     var noAcc = function(str) {
@@ -2482,6 +2510,8 @@ class GameTabManager(
                         .replace("\n", " ").replace(Regex("\\s+"), " ").trim()
                     val tasksCompleted = json.optString("tasksCompleted", prev.tasksCompleted)
                         .replace("\n", " ").replace(Regex("\\s+"), " ").trim()
+                    val expPerHourPct = json.optInt("expPerHourPct", prev.expPerHourPct).coerceAtLeast(0)
+                    val recoveryCount = json.optInt("recoveryCount", prev.recoveryCount).coerceAtLeast(0)
                     val recentLog = System.currentTimeMillis() - lastGameLogAtMs[tabIndex] < gameLogStickyMs
                     val status = if (recentLog) {
                         prev.lastStatus
@@ -2503,6 +2533,8 @@ class GameTabManager(
                         bossHoangKim = if (boss.isNotBlank()) boss else prev.bossHoangKim,
                         daTauQuest = if (daTau.isNotBlank()) daTau else prev.daTauQuest,
                         tasksCompleted = if (tasksCompleted.isNotBlank()) tasksCompleted else prev.tasksCompleted,
+                        expPerHourPct = expPerHourPct,
+                        recoveryCount = recoveryCount,
                         lastStatus = status,
                         lastUpdateEpoch = System.currentTimeMillis()
                     )
@@ -2518,6 +2550,8 @@ class GameTabManager(
                         updated.bossHoangKim != prev.bossHoangKim ||
                         updated.daTauQuest != prev.daTauQuest ||
                         updated.tasksCompleted != prev.tasksCompleted ||
+                        updated.expPerHourPct != prev.expPerHourPct ||
+                        updated.recoveryCount != prev.recoveryCount ||
                         updated.lastStatus != prev.lastStatus
                     if (changed) {
                         _characterStatsList.value = currentList
