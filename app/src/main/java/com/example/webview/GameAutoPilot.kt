@@ -635,7 +635,7 @@ class GameAutoPilot(
         private const val TICK_MS = 25_000L
         private const val FULL_EVERY = 5L
         private const val SWEEP_7M_MS = 7L * 60L * 1000L
-        const val SCRIPT_VER = "vlmauto-106"
+        const val SCRIPT_VER = "vlmauto-107"
         const val KNB_NGAY_MAX = 1000
     }
 
@@ -7736,6 +7736,21 @@ class GameAutoPilot(
       }
     } else {
       A.dtQuestSince = 0;
+    }
+    // Tự động nộp tiền vạn trả nhiệm vụ Dã Tẩu (auto trong game chỉ trả khi vàng >= 20x phí)
+    if (A.cfg.dt && !dtDoneByApi && mode === 'quest' && !I.sat && !I.dg && !I.dead &&
+        liveTop && liveTop.dtGoldReady && !isGameTxBusy() &&
+        now - (A.lastDtGoldSubmitAt || 0) >= 5000 &&
+        window.__VLM_GAME_ACTIONS__ && typeof window.__VLM_GAME_ACTIONS__.submitDaTauGoldIfReady === 'function') {
+      A.lastDtGoldSubmitAt = now;
+      var goldRes = await runWithTxLock(function () {
+        return window.__VLM_GAME_ACTIONS__.submitDaTauGoldIfReady();
+      }, 2500);
+      if (goldRes && goldRes.submitted) {
+        A.dtTaskSince = 0;
+        note('Dã Tẩu: tự nộp tiền vạn trả nhiệm vụ');
+        return;
+      }
     }
     var dtSigNow = String((liveTop && liveTop.dtTaskSig) || '');
     if (A.cfg.dt && !dtDoneByApi && mode === 'quest' && !I.sat && !I.dg && !I.dead && dtSigNow) {

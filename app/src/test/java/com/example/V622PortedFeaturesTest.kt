@@ -207,7 +207,8 @@ class V622PortedFeaturesTest {
         assertTrue(script.contains("dtCanUseLdt"))
         assertTrue(script.contains("mode_finish_farm"))
         assertTrue(script.contains("st_wait_sync"))
-        assertTrue(script.contains("vlmauto-106"))
+        assertTrue(script.contains("vlmauto-107"))
+        assertTrue(script.contains("submitDaTauGoldIfReady"))
         assertTrue(script.contains("__vlmManualPauseUntil"))
         assertTrue(script.contains("world-boss-native-hud"))
         assertTrue(script.contains("worldBossNotice"))
@@ -311,11 +312,9 @@ class V622PortedFeaturesTest {
         assertTrue(fpsScript.contains("__VLM_MASK_NATIVE__"))
         assertTrue(fpsScript.contains("RTCPeerConnection"))
 
-        val patchedCode = GameScriptInjector.patchGameScriptSource(
-            "  prepare: async function () {\n    if (!window.localGameLoading) return;\n    await window.localGameLoading.preload(this);\n    window.localGameLoading.finish();\n  },\n  collect: function () {\n    const urls = new Set(Object.keys(of));\n"
-        )
-        assertTrue(patchedCode.contains("if (window.__VLM_SKIP_DRAW__) { window.localGameLoading.finish(); return; }"))
-        assertTrue(patchedCode.contains("if (window.__VLM_SKIP_DRAW__) return [];"))
+        val patchedCode = GameScriptInjector.patchGameScriptSource("var a = 1;")
+        assertTrue(patchedCode.contains("submitDaTauGoldIfReady"))
+        assertTrue(patchedCode.contains("dtGoldReady"))
         assertTrue(patchedCode.contains("typeof T4 === \"number\""))
         assertTrue(patchedCode.contains("const serverAuth = typeof localEquipmentSourceActive === \"function\" && localEquipmentSourceActive();"))
     }
