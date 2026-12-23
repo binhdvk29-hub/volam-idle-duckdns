@@ -22,8 +22,8 @@ android {
     }
     minSdk = 24
     targetSdk = 36
-    versionCode = 10029
-    versionName = if (isTestRepo) "1.0.29-test" else "1.0.29"
+    versionCode = 10030
+    versionName = if (isTestRepo) "1.0.30-test" else "1.0.30"
 
     buildConfigField("String", "UPDATE_REPO", "\"$githubRepo\"")
     buildConfigField("boolean", "IS_TEST_CHANNEL", isTestRepo.toString())

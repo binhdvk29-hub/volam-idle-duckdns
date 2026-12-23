@@ -974,7 +974,7 @@ var __vlmTowerAuthMode = function () {
 };
 
 var __vlmBlockTowerMount = function () {
-  const km = window.__VLM_TOWER_KITE__ || "auto";
+  const km = window.__VLM_TOWER_KITE__ || "off";
   if (!l.tower || l.town || km === "off" || km === "corner") return false;
   const ms = l.P && l.P.main;
   return Boolean(ms && typeof T !== "undefined" && T[ms.id] && typeof E3 === "function" && !E3(T[ms.id], true));
@@ -997,7 +997,7 @@ var __vlmSetAuthMoveTarget = function (x, y) {
 };
 
 var __vlmTowerKiteStep = function (dt) {
-  const kiteMode = window.__VLM_TOWER_KITE__ || "auto";
+  const kiteMode = window.__VLM_TOWER_KITE__ || "off";
   if (kiteMode === "off" || !l.tower || l.town || l.dg || l.battlefield || l.deadT > 0 || l.stunT > 0) {
     __vlmClearOwnMoveTarget();
     l.__vlmKiteGoal = null;

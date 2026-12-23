@@ -635,7 +635,7 @@ class GameAutoPilot(
         private const val TICK_MS = 25_000L
         private const val FULL_EVERY = 5L
         private const val SWEEP_7M_MS = 7L * 60L * 1000L
-        const val SCRIPT_VER = "vlmauto-108"
+        const val SCRIPT_VER = "vlmauto-109"
         const val KNB_NGAY_MAX = 1000
     }
 
@@ -8928,14 +8928,14 @@ class GameAutoPilot(
     var liveAl = (window.__VLM_GAME_STATE__ && typeof window.__VLM_GAME_STATE__.getLive === 'function')
       ? window.__VLM_GAME_STATE__.getLive()
       : null;
-    if (liveAl && (liveAl.inWb || liveAl.inDg || liveAl.aroundActive || (liveAl.inTower && A.cfg.thapAfterMode === 'CORNER'))) {
+    if (liveAl && (liveAl.inWb || liveAl.inDg || liveAl.aroundActive || liveAl.inTower)) {
       A.antiLagStuckSince = 0;
       return;
     }
 
     var save = readV622SaveLite();
     var townBar = document.getElementById('townBar');
-    if ((townBar && isVis(townBar)) || (save && save.mode === 'town') || !isV622GameAutoOn(save)) {
+    if ((townBar && isVis(townBar)) || (save && (save.mode === 'town' || save.mode === 'tower')) || !isV622GameAutoOn(save)) {
       A.antiLagStuckSince = 0;
       return;
     }
