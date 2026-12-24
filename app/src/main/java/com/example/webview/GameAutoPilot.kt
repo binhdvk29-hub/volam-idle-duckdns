@@ -635,7 +635,7 @@ class GameAutoPilot(
         private const val TICK_MS = 25_000L
         private const val FULL_EVERY = 5L
         private const val SWEEP_7M_MS = 7L * 60L * 1000L
-        const val SCRIPT_VER = "vlmauto-109"
+        const val SCRIPT_VER = "vlmauto-110"
         const val KNB_NGAY_MAX = 1000
     }
 
@@ -10804,6 +10804,16 @@ class GameAutoPilot(
     try {
       await checkChristmasEvent().catch(function () {});
       await checkRewardsAuto().catch(function () {});
+      if (isV622InGame()) {
+        try {
+          window.__VLM_AUDIO_MUTED__ = Boolean(window.__vlmUltraLight && window.__vlmUltraLight.on);
+          var nowMem = Date.now();
+          if (!A.lastMemTrimAt || nowMem - A.lastMemTrimAt >= 300000) {
+            A.lastMemTrimAt = nowMem;
+            if (typeof window.__VLM_MEM_TRIM__ === 'function') window.__VLM_MEM_TRIM__(false);
+          }
+        } catch (eMem) {}
+      }
       if (!A.cfg.on) return;
       if (isV622InGame() && !window.__vlmAntiLagRunning) {
         ensureGameAutoOn(false);

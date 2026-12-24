@@ -2359,6 +2359,146 @@ window.__VLM_CHRISTMAS__ = {
   }
 };
 
+var __vlmClearU3 = function () {
+  if (typeof U3 !== "undefined" && U3 && U3.size) {
+    for (const c of U3.values()) {
+      if (c && typeof c.width === "number") {
+        c.width = 0;
+        c.height = 0;
+      }
+    }
+    U3.clear();
+  }
+  if (typeof Xa !== "undefined" && Xa && typeof Xa.width === "number") { Xa.width = 0; Xa.height = 0; }
+  if (typeof Q3 !== "undefined" && Q3 && typeof Q3.width === "number") { Q3.width = 0; Q3.height = 0; }
+};
+
+var __vlmPruneMapImages = function () {
+  if (typeof of === "undefined" || !of) return 0;
+  const keep = new Set();
+  const addUrl = (u) => {
+    if (!u || typeof u !== "string") return;
+    keep.add(u);
+    try {
+      const parsed = new URL(u, location.href);
+      keep.add(parsed.href);
+      keep.add(parsed.pathname.replace(/^\/+/, ""));
+    } catch (_) {}
+  };
+  const addAnimKey = (key) => {
+    if (!key || typeof E0 === "undefined" || !E0 || !E0.anim) return;
+    const anim = E0.anim[key];
+    if (!anim) return;
+    for (const sp of Object.values(anim)) {
+      if (sp && sp.f) addUrl("img/a/" + sp.f);
+    }
+  };
+  try {
+    if (typeof l !== "undefined" && l && l.bgImg) {
+      addUrl(l.bgImg.currentSrc);
+      addUrl(l.bgImg.src);
+    }
+    if (typeof Jt === "function") {
+      const hero = Jt();
+      if (hero) {
+        if (hero.img) addUrl(hero.img);
+        if (hero.anim) addAnimKey(hero.anim);
+      }
+    }
+    if (typeof _1 === "function") {
+      const liveEnemies = _1();
+      if (Array.isArray(liveEnemies)) {
+        for (const e of liveEnemies) {
+          if (e && e.anim) addAnimKey(e.anim);
+        }
+      }
+    }
+    if (typeof AA === "function" && typeof o !== "undefined" && o && typeof d0 !== "undefined" &&
+        typeof l !== "undefined" && l && !l.town && !l.tower && !l.dg && typeof r0 !== "undefined" && r0) {
+      const zone = AA(Math.min(o.stage || 1, d0));
+      if (zone) {
+        const ids = Array.isArray(zone.m) ? zone.m.slice() : [];
+        if (zone.boss != null) ids.push(zone.boss);
+        for (const id of ids) {
+          const mon = r0[id];
+          if (mon) {
+            if (mon.img) addUrl(mon.img);
+            if (mon.anim) addAnimKey(mon.anim);
+          }
+        }
+      }
+    }
+    if (typeof MapsEngine !== "undefined" && MapsEngine && typeof MapsEngine.getMap === "function") {
+      const mapId = (typeof l !== "undefined" && l && l.town && typeof E0 !== "undefined" && E0.town)
+        ? E0.town.id
+        : (typeof l !== "undefined" && l && l.tower && typeof Hn !== "undefined" && Hn)
+          ? Hn.id
+          : (typeof Z0 !== "undefined" && Z0 && Z0.key != null) ? Z0.key : null;
+      const map = mapId != null ? MapsEngine.getMap(mapId) : null;
+      if (map && Array.isArray(map.layers)) {
+        for (const layer of map.layers) {
+          if (layer && "image" in layer) addUrl(MapsEngine.resolveMapAsset(map.id, layer.image));
+          if (layer && layer.type === "world" && Array.isArray(layer.objects)) {
+            for (const obj of layer.objects) {
+              if (obj && obj.image) addUrl(MapsEngine.resolveMapAsset(map.id, obj.image));
+            }
+          }
+        }
+      }
+    }
+  } catch (_) {}
+  let freed = 0;
+  for (const k of Object.keys(of)) {
+    if (!/(?:^|\/)(?:maps|img\/bg|bg|img\/a)\//i.test(k)) continue;
+    const img = of[k];
+    if (!img) { delete of[k]; continue; }
+    if (typeof l !== "undefined" && l && img === l.bgImg) continue;
+    let inKeep = keep.has(k);
+    if (!inKeep) {
+      try {
+        const s = img.currentSrc || img.src || "";
+        if (s && (keep.has(s) || keep.has(new URL(s, location.href).pathname.replace(/^\/+/, "")))) {
+          inKeep = true;
+        }
+      } catch (_) {}
+    }
+    if (inKeep) continue;
+    try { img.src = ""; } catch (_) {}
+    delete of[k];
+    freed++;
+  }
+  return freed;
+};
+
+var __vlmTrimAudioCache = function () {
+  if (!window.__VLM_AUDIO_MUTED__) return 0;
+  let freed = 0;
+  if (typeof c0 !== "undefined" && c0 && c0.buf) {
+    for (const k of Object.keys(c0.buf)) { delete c0.buf[k]; freed++; }
+    if (c0.loading) {
+      for (const k of Object.keys(c0.loading)) delete c0.loading[k];
+    }
+  }
+  return freed;
+};
+
+window.__VLM_MEM_TRIM__ = function (force) {
+  try {
+    const freedMaps = __vlmPruneMapImages();
+    if (force || (typeof U3 !== "undefined" && U3 && U3.size > 120)) __vlmClearU3();
+    const freedAudio = __vlmTrimAudioCache();
+    return {
+      freedMaps,
+      freedAudio,
+      ofKeys: typeof of !== "undefined" && of ? Object.keys(of).length : -1,
+      u3Size: typeof U3 !== "undefined" && U3 ? U3.size : -1,
+      audioKeys: typeof c0 !== "undefined" && c0 && c0.buf ? Object.keys(c0.buf).length : -1
+    };
+  } catch (_) {
+    return null;
+  }
+};
+
 var __vlmCaptureScrolls = function (selectors) {
   const saved = [];
   for (const sel of selectors) {
@@ -2420,6 +2560,24 @@ var __vlmRestoreScrolls = function (saved) {
         val drawFnRepl = "var D_ = function (A) {\n  if (window.__VLM_SKIP_DRAW__) return;"
         if (patched.contains(drawFnAnchor)) {
             patched = patched.replace(drawFnAnchor, drawFnRepl)
+        }
+
+        val u3ClearAnchor = "    U3.size > 600 && U3.clear(),"
+        val u3ClearRepl = "    U3.size > 160 && __vlmClearU3(),"
+        if (patched.contains(u3ClearAnchor)) {
+            patched = patched.replace(u3ClearAnchor, u3ClearRepl)
+        }
+
+        val renderMapKeyAnchor = "    if (renderMapKey !== Z0.key) { renderImages.clear(); renderMapKey = Z0.key; }"
+        val renderMapKeyRepl = "    if (renderMapKey !== Z0.key) { renderImages.clear(); if (typeof __vlmPruneMapImages === \"function\") __vlmPruneMapImages(); if (typeof __vlmClearU3 === \"function\") __vlmClearU3(); renderMapKey = Z0.key; }"
+        if (patched.contains(renderMapKeyAnchor)) {
+            patched = patched.replace(renderMapKeyAnchor, renderMapKeyRepl)
+        }
+
+        val z8HeadAnchor = "var z8 = function (A) {\n  c0.buf[A] ||"
+        val z8HeadRepl = "var z8 = function (A) {\n  if (window.__VLM_AUDIO_MUTED__) return;\n  c0.buf[A] ||"
+        if (patched.contains(z8HeadAnchor)) {
+            patched = patched.replace(z8HeadAnchor, z8HeadRepl)
         }
 
         val sourceLootAnchor =
