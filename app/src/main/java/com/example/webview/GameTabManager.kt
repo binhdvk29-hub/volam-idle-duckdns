@@ -1525,8 +1525,8 @@ class GameTabManager(
         val cfg = autoPilot.currentConfig(tabIndex)
         return GameScriptInjector.buildGamePatchFlagsScript(
             targetPriority = cfg.targetPriority,
-            towerKiteMode = if (cfg.on) cfg.resolvedTowerKiteMode() else "off",
-            combatRange = if (cfg.on) cfg.resolvedCombatRange() else "OFF"
+            towerKiteMode = cfg.resolvedTowerKiteMode(),
+            combatRange = cfg.resolvedCombatRange()
         )
     }
 

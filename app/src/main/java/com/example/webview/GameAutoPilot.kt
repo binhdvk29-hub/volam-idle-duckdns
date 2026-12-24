@@ -635,7 +635,7 @@ class GameAutoPilot(
         private const val TICK_MS = 25_000L
         private const val FULL_EVERY = 5L
         private const val SWEEP_7M_MS = 7L * 60L * 1000L
-        const val SCRIPT_VER = "vlmauto-110"
+        const val SCRIPT_VER = "vlmauto-111"
         const val KNB_NGAY_MAX = 1000
     }
 
@@ -916,8 +916,8 @@ class GameAutoPilot(
         cfgs[tabIndex] = updated
         val flagScript = GameScriptInjector.buildGamePatchFlagsScript(
             targetPriority = updated.targetPriority,
-            towerKiteMode = if (updated.on) updated.resolvedTowerKiteMode() else "off",
-            combatRange = if (updated.on) updated.resolvedCombatRange() else "OFF"
+            towerKiteMode = updated.resolvedTowerKiteMode(),
+            combatRange = updated.resolvedCombatRange()
         )
         mainHandler.post {
             val wv = webViewAt(tabIndex)
@@ -952,8 +952,8 @@ class GameAutoPilot(
         installedUrl[tabIndex] = null
         val flagScript = GameScriptInjector.buildGamePatchFlagsScript(
             targetPriority = updated.targetPriority,
-            towerKiteMode = if (updated.on) updated.resolvedTowerKiteMode() else "off",
-            combatRange = if (updated.on) updated.resolvedCombatRange() else "OFF"
+            towerKiteMode = updated.resolvedTowerKiteMode(),
+            combatRange = updated.resolvedCombatRange()
         )
         if (job == null || job?.isActive != true || midnightResetJob?.isActive != true || midnightTradeCardJob?.isActive != true) start()
         val cfgJson = updated.toJson().toString()
@@ -1598,7 +1598,7 @@ class GameAutoPilot(
       if (A.cfg.on) window.__vlmUserManualOff = false;
       var hasTowerOrbit = !!(A.cfg.thapNeDon || (A.cfg.afterDailyEnabled && A.cfg.thap && !A.cfg.afterDailyFarm));
       var effKite = 'off';
-      if (A.cfg.on && hasTowerOrbit) {
+      if (hasTowerOrbit) {
         if (A.cfg.thapAfterMode === 'CORNER') {
           effKite = 'corner';
         } else if (A.cfg.thapAfterMode === 'ORBIT') {
