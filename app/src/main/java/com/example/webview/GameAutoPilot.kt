@@ -635,7 +635,7 @@ class GameAutoPilot(
         private const val TICK_MS = 25_000L
         private const val FULL_EVERY = 5L
         private const val SWEEP_7M_MS = 7L * 60L * 1000L
-        const val SCRIPT_VER = "vlmauto-111"
+        const val SCRIPT_VER = "vlmauto-112"
         const val KNB_NGAY_MAX = 1000
     }
 
@@ -1699,7 +1699,9 @@ class GameAutoPilot(
       delete A.cool.tbk_use_tinvat;
       delete A.cool.tbk_enter; A.pbSeen = 0; A.gate = 0; A.cool = {};
       try { if (typeof towerLockSet === 'function') towerLockSet(false); } catch (eTl0) {}
-      try { if (typeof bossHkPrevSet === 'function') bossHkPrevSet(null); } catch (eBh0) {}
+      A.worldBossHkPrev = null;
+      A.worldBossActiveEventId = '';
+      A.worldBossDoneEventId = '';
       try { if (typeof prevSet === 'function') prevSet(null); } catch (ePr0) {}
       if (!silent) note('đã đặt lại bộ đếm ngày');
     } catch (e) {}
@@ -1797,36 +1799,123 @@ class GameAutoPilot(
     return now - (A.touchK || 0) > 6000;
   };
 
-  // 4 mốc Boss Hoàng Kim theo giờ Việt Nam (GMT+7): 12:00, 15:30, 19:30, 22:00
-  // Cửa sổ ưu tiên: trước 1 phút đến sau 20 phút (ví dụ 11:59 -> 12:20)
-  var BOSS_HK_SLOTS_MIN = [12 * 60, 15 * 60 + 30, 19 * 60 + 30, 22 * 60];
-  function getActiveBossHkSlot() {
-    var v = new Date(Date.now() + 7 * 3600e3);
-    var curMin = v.getUTCHours() * 60 + v.getUTCMinutes();
-    for (var i = 0; i < BOSS_HK_SLOTS_MIN.length; i++) {
-      var start = BOSS_HK_SLOTS_MIN[i] - 1;
-      var end = BOSS_HK_SLOTS_MIN[i] + 20;
-      if (curMin >= start && curMin < end) {
-        return vnTradeDay() + '_' + BOSS_HK_SLOTS_MIN[i];
+  // Game đã gỡ Boss Hoàng Kim ngoài bãi; chỉ còn Boss HK Thế Giới (12:00 & 22:00 GMT+7 + lịch động máy chủ)
+  async function handleWorldBossHk(curMode, isDead, deferRestore, switchFn) {
+    var wbHkBridge = window.__VLM_WORLD_BOSS__;
+    var wbLoc = wbHkBridge && typeof wbHkBridge.getLocalState === 'function'
+      ? wbHkBridge.getLocalState()
+      : { inArena: Boolean(document.querySelector('.world-boss-native-hud')), hudEnded: false, inTown: false };
+    var nowMs = Date.now();
+    if (A.cfg.worldBossHk === false) {
+      if (wbLoc.inArena) {
+        A.antiLagStuckSince = 0;
+        note('👹 Đang săn Boss Hoàng Kim Thế Giới');
+        return true;
+      }
+      return false;
+    }
+    if (!wbHkBridge || typeof wbHkBridge.getStatus !== 'function') return false;
+
+    var vnNowMs = new Date(nowMs + 7 * 3600e3);
+    var vnMinNow = vnNowMs.getUTCHours() * 60 + vnNowMs.getUTCMinutes();
+    var wbNoticeEl = document.getElementById('worldBossNotice');
+    var hasWbNotice = Boolean(wbNoticeEl && isVis(wbNoticeEl) && (wbNoticeEl.textContent || '').trim().length > 0);
+    if (A.adHocWorldBoss && A.adHocWorldBoss.endsAt && nowMs > A.adHocWorldBoss.endsAt + 120000) {
+      A.adHocWorldBoss = null;
+    }
+    var curAdHoc = A.adHocWorldBoss;
+    var inSchedWin = Boolean(curAdHoc && nowMs >= curAdHoc.startsAt - 60000 && nowMs <= curAdHoc.endsAt + 120000);
+    var inWorldBossWin = (vnMinNow >= 11 * 60 + 59 && vnMinNow <= 12 * 60 + 32) ||
+                         (vnMinNow >= 21 * 60 + 59 && vnMinNow <= 22 * 60 + 32);
+    var inActiveBoss = Boolean(wbLoc.inArena || A.worldBossActiveEventId);
+    var nearStart = Boolean(curAdHoc && Math.abs(nowMs - curAdHoc.startsAt) <= 60000);
+
+    var shouldPollWb = false;
+    if (inActiveBoss) {
+      shouldPollWb = wbLoc.hudEnded || nowMs >= (A.worldBossNextAt || 0);
+    } else if (inWorldBossWin || inSchedWin) {
+      shouldPollWb = nowMs >= (A.worldBossNextAt || 0);
+    } else if (hasWbNotice || nowMs >= (A.worldBossSchedNextAt || 0)) {
+      shouldPollWb = true;
+      A.worldBossSchedNextAt = nowMs + (hasWbNotice ? 60000 : 300000);
+    }
+
+    if (shouldPollWb) {
+      A.worldBossNextAt = nowMs + (inActiveBoss ? 3000 : (nearStart ? 5000 : 15000));
+      var wbHkSt = await wbHkBridge.getStatus().catch(function () { return null; });
+      if (wbHkSt && wbHkSt.ok) {
+        if (wbHkSt.startsAt && wbHkSt.endsAt) {
+          var wbOff = nowMs - (Number(wbHkSt.serverNow) || nowMs);
+          A.adHocWorldBoss = { startsAt: wbHkSt.startsAt + wbOff, endsAt: wbHkSt.endsAt + wbOff };
+        }
+        var evId = wbHkSt.eventId || '';
+        var alreadyDone = Boolean(evId && evId === A.worldBossDoneEventId);
+        if (wbHkSt.enabled && wbHkSt.live && !alreadyDone) {
+          if (!A.worldBossHkPrev && (curMode === 'farm' || curMode === 'tower' || curMode === 'quest')) {
+            A.worldBossHkPrev = curMode;
+          }
+          A.worldBossActiveEventId = evId || A.worldBossActiveEventId || 'active';
+          A.antiLagStuckSince = 0;
+          if (!wbHkSt.participating && !wbHkSt.inArena && typeof wbHkBridge.openAndJoin === 'function') {
+            try { stealthObj().enter(); await wbHkBridge.openAndJoin(); } finally { stealthObj().leave(); }
+          }
+          A.worldBossNextAt = nowMs + 3000;
+          note('👹 Đang săn Boss Hoàng Kim Thế Giới');
+          return true;
+        }
+        if ((!wbHkSt.live || wbHkSt.dead || wbLoc.hudEnded) &&
+            (inActiveBoss || A.worldBossHkPrev || wbHkSt.inArena)) {
+          if (evId) A.worldBossDoneEventId = evId;
+          else if (A.worldBossActiveEventId && A.worldBossActiveEventId !== 'active') {
+            A.worldBossDoneEventId = A.worldBossActiveEventId;
+          }
+          A.worldBossActiveEventId = '';
+          if (typeof wbHkBridge.finishAndExitArena === 'function') {
+            await wbHkBridge.finishAndExitArena();
+          } else if (typeof wbHkBridge.closeArenaIfEnded === 'function') {
+            wbHkBridge.closeArenaIfEnded();
+          }
+          await sleep(250);
+          inActiveBoss = false;
+          if (deferRestore) return false;
+          if (!isDead && A.worldBossHkPrev) {
+            var afterLoc = wbHkBridge.getLocalState ? wbHkBridge.getLocalState() : { inTown: Boolean(wbHkSt.inTown) };
+            var prevWbM = A.worldBossHkPrev;
+            A.worldBossHkPrev = null;
+            if (prevWbM && (prevWbM === 'farm' || prevWbM === 'tower' || prevWbM === 'quest')) {
+              var backBtn = document.getElementById('bBack');
+              if (prevWbM === 'farm' && afterLoc.inTown && backBtn && isVis(backBtn)) {
+                try { backBtn.click(); } catch (eBk) {}
+              } else if (switchFn && (curMode !== prevWbM || afterLoc.inTown)) {
+                await switchFn(prevWbM);
+              }
+              note('✅ Boss HK đã hạ → trở lại ' + (MODE_VI[prevWbM] || prevWbM));
+              A.worldBossNextAt = nowMs + 5000;
+              return true;
+            }
+          }
+          return false;
+        }
       }
     }
-    return null;
-  }
 
-  var bossHkPrevKey = function () {
-    var who = dayWho();
-    return 'vlm_auto_bosshk_prev' + (who ? '_' + who : '');
-  };
-  var bossHkPrevGet = function () {
-    try { return localStorage.getItem(bossHkPrevKey()); } catch (e) { return null; }
-  };
-  var bossHkPrevSet = function (m) {
-    try {
-      var k = bossHkPrevKey();
-      if (m) localStorage.setItem(k, m);
-      else localStorage.removeItem(k);
-    } catch (e) {}
-  };
+    if (inActiveBoss) {
+      A.antiLagStuckSince = 0;
+      note('👹 Đang săn Boss Hoàng Kim Thế Giới');
+      return true;
+    }
+
+    if (!deferRestore && !isDead && A.worldBossHkPrev && !wbLoc.inArena && !A.worldBossActiveEventId) {
+      var pendingPrev = A.worldBossHkPrev;
+      A.worldBossHkPrev = null;
+      if (switchFn && (pendingPrev === 'farm' || pendingPrev === 'tower' || pendingPrev === 'quest') && curMode !== pendingPrev) {
+        await switchFn(pendingPrev);
+        note('✅ Boss HK đã hạ → trở lại ' + (MODE_VI[pendingPrev] || pendingPrev));
+        return true;
+      }
+    }
+    return false;
+  }
 
   var isAuthOrProtectedModalOpen = function () {
     try {
@@ -7666,10 +7755,6 @@ class GameAutoPilot(
     return boughtTv;
   }
   async function cheDo(I) {
-    if (document.querySelector('.world-boss-native-hud')) {
-      A.antiLagStuckSince = 0;
-      return;
-    }
     var liveTop = (window.__VLM_GAME_STATE__ && typeof window.__VLM_GAME_STATE__.getLive === 'function')
       ? window.__VLM_GAME_STATE__.getLive()
       : null;
@@ -8060,91 +8145,8 @@ class GameAutoPilot(
       }
       return false;
     }
-    // 2c. Boss Hoang Kim The Gioi (12:00, 20:00 GMT+7 & Boss Admin dot xuat)
-    var wbHkBridge = window.__VLM_WORLD_BOSS__;
-    var vnNowMs = new Date(Date.now() + 7 * 3600e3);
-    var vnMinNow = vnNowMs.getUTCHours() * 60 + vnNowMs.getUTCMinutes();
-    var wbNoticeEl = document.getElementById('worldBossNotice');
-    var hasWbNotice = Boolean(wbNoticeEl && isVis(wbNoticeEl) && (wbNoticeEl.textContent || '').trim().length > 0);
-    if (A.adHocWorldBoss && A.adHocWorldBoss.endsAt && Date.now() > A.adHocWorldBoss.endsAt + 120000) {
-      A.adHocWorldBoss = null;
-    }
-    var inAdHocWb = Boolean(A.adHocWorldBoss && Date.now() >= A.adHocWorldBoss.startsAt - 180000 && Date.now() <= A.adHocWorldBoss.endsAt + 120000);
-    var inWorldBossWin = (vnMinNow >= 11 * 60 + 58 && vnMinNow <= 12 * 60 + 35) ||
-                         (vnMinNow >= 19 * 60 + 58 && vnMinNow <= 20 * 60 + 35) ||
-                         inAdHocWb || hasWbNotice;
-    if (A.cfg.worldBossHk !== false && wbHkBridge && typeof wbHkBridge.getStatus === 'function') {
-      if (inWorldBossWin && Date.now() >= (A.worldBossNextAt || 0)) {
-        A.worldBossNextAt = Date.now() + (hasWbNotice ? 20000 : 35000);
-        var wbHkSt = await wbHkBridge.getStatus().catch(function () { return null; });
-        if (wbHkSt && wbHkSt.ok && wbHkSt.startsAt && wbHkSt.endsAt) {
-          var wbOff = Date.now() - (Number(wbHkSt.serverNow) || Date.now());
-          A.adHocWorldBoss = { startsAt: wbHkSt.startsAt + wbOff, endsAt: wbHkSt.endsAt + wbOff };
-        }
-        if (wbHkSt && wbHkSt.ok && wbHkSt.enabled && wbHkSt.live) {
-          if (!A.worldBossHkPrev && mode && mode !== 'dg') A.worldBossHkPrev = mode;
-          if (!wbHkSt.participating && !wbHkSt.inArena && typeof wbHkBridge.openAndJoin === 'function') {
-            try { stealthObj().enter(); await wbHkBridge.openAndJoin(); } finally { stealthObj().leave(); }
-          }
-          note('👹 Đang săn Boss Hoàng Kim Thế Giới');
-          return;
-        }
-        if (wbHkSt && wbHkSt.ok && !wbHkSt.live) {
-          if (wbHkSt.inArena && typeof wbHkBridge.closeArenaIfEnded === 'function') wbHkBridge.closeArenaIfEnded();
-          if (A.worldBossHkPrev && !I.dead) {
-            var prevWbEarly = A.worldBossHkPrev;
-            A.worldBossHkPrev = null;
-            if (prevWbEarly && mode !== prevWbEarly && (prevWbEarly === 'farm' || prevWbEarly === 'tower')) {
-              await switchMode(prevWbEarly);
-              return;
-            }
-          }
-        }
-      }
-      if (!inWorldBossWin && A.worldBossHkPrev && !I.dead) {
-        var prevWbM = A.worldBossHkPrev;
-        A.worldBossHkPrev = null;
-        if (typeof wbHkBridge.closeArenaIfEnded === 'function') wbHkBridge.closeArenaIfEnded();
-        if (prevWbM && mode !== prevWbM && (prevWbM === 'farm' || prevWbM === 'tower')) {
-          await switchMode(prevWbM);
-          return;
-        }
-      }
-    }
-
-    // 3. UU TIEN KHUNG GIO: 4 moc Boss Hoang Kim (12:00, 15:30, 19:30, 22:00)
-    var activeBossSlot = getActiveBossHkSlot();
-    var savedBossPrev = bossHkPrevGet();
-    if (activeBossSlot) {
-      if (!savedBossPrev && mode && mode !== 'farm') {
-        bossHkPrevSet(mode);
-      }
-      if (mode !== 'farm') {
-        if (I.dead || isUserControlling(3500) || !ready('mode_bosshk', 6000)) return;
-        if (await switchMode('farm')) {
-          note('👹 Đến giờ Boss Hoàng Kim → chuyển Luyện Công đánh Boss');
-        }
-      } else {
-        ensureGameAutoOn(false);
-      }
-      return;
-    } else if (savedBossPrev) {
-      if (forceOnlyTower) {
-        bossHkPrevSet(null);
-      } else if (!I.dead && !isUserControlling(3500) && ready('mode_bosshk_restore', 6000)) {
-        if (mode !== savedBossPrev) {
-          if (await switchMode(savedBossPrev)) {
-            bossHkPrevSet(null);
-            note('✅ Xong khung giờ Boss Hoàng Kim → trở về ' + (MODE_VI[savedBossPrev] || savedBossPrev));
-          }
-        } else {
-          bossHkPrevSet(null);
-        }
-        return;
-      } else {
-        return;
-      }
-    }
+    // 2c. Boss Hoang Kim The Gioi (12:00 & 22:00 GMT+7 + lich dong may chu)
+    if (await handleWorldBossHk(mode, I.dead, false, switchMode)) return;
 
     // 4. Bộ quét đối chiếu chống sót việc 2 phút/lần: rà soát KNB, Dã Tẩu, Sát Thủ, Phó Bản và kéo khỏi Tháp nếu còn việc
     if (now - (A.lastSweep10mAt || 0) >= 2 * 60000) {
@@ -8566,9 +8568,11 @@ class GameAutoPilot(
       A.antiLagStuckSince = 0;
       return;
     }
-    if (document.querySelector('.world-boss-native-hud')) {
-      A.antiLagStuckSince = 0;
-      return;
+    var wbTickLoc = window.__VLM_WORLD_BOSS__ && typeof window.__VLM_WORLD_BOSS__.getLocalState === 'function'
+      ? window.__VLM_WORLD_BOSS__.getLocalState()
+      : { inArena: Boolean(document.querySelector('.world-boss-native-hud')) };
+    if (wbTickLoc.inArena || A.worldBossActiveEventId) {
+      if (await handleWorldBossHk(readDomModeFallback() || 'farm', false, true, null)) return;
     }
     if (A.busy) {
       if (A.saveGraceUntil && Date.now() < A.saveGraceUntil) A.pendingTick = true;
@@ -8827,7 +8831,7 @@ class GameAutoPilot(
         var pbDoneA = !(A.cfg.pb && !pbXong());
         var tbkDoneA = !(A.cfg.tbk && !tbkXong() && !(A.cool.tbk_skip_err && Date.now() < A.cool.tbk_skip_err));
         var curM = readDomModeFallback() || Iafter.mode || 'farm';
-        var inBossHkWindow = !!getActiveBossHkSlot();
+        var inBossHkWindow = !!(A.worldBossActiveEventId || (window.__VLM_WORLD_BOSS__ && window.__VLM_WORLD_BOSS__.getLocalState && window.__VLM_WORLD_BOSS__.getLocalState().inArena));
         if (!A.cfg.thapNeDon && !inBossHkWindow && !Iafter._fallback &&
             A.cfg.afterDailyEnabled && A.cfg.afterDailyFarm && !A.cfg.thap &&
             A.cfg.farmMap && dtDoneA && stDoneA && pbDoneA && tbkDoneA &&
@@ -8919,9 +8923,11 @@ class GameAutoPilot(
       A.antiLagStuckSince = 0;
       return;
     }
-    if (document.querySelector('.world-boss-native-hud')) {
-      A.antiLagStuckSince = 0;
-      return;
+    var wbTickLoc = window.__VLM_WORLD_BOSS__ && typeof window.__VLM_WORLD_BOSS__.getLocalState === 'function'
+      ? window.__VLM_WORLD_BOSS__.getLocalState()
+      : { inArena: Boolean(document.querySelector('.world-boss-native-hud')) };
+    if (wbTickLoc.inArena || A.worldBossActiveEventId) {
+      if (await handleWorldBossHk(readDomModeFallback() || 'farm', false, true, null)) return;
     }
     if (A.busy || A.antiLagRunning || !isV622InGame()) return;
 

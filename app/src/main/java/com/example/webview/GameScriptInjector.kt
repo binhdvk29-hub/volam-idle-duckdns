@@ -2080,6 +2080,36 @@ window.__VLM_GAME_ACTIONS__ = {
 };
 
 window.__VLM_WORLD_BOSS__ = {
+  getLocalState: function () {
+    const hud = document.querySelector(".world-boss-native-hud");
+    let hudEnded = false;
+    if (hud) {
+      const prog = hud.querySelector("progress[data-hp]");
+      const msg = (hud.querySelector("[data-message]")?.textContent || "").trim();
+      const maxVal = prog ? Number(prog.max) : 0;
+      const curVal = prog ? Number(prog.value) : 0;
+      if ((maxVal > 0 && curVal <= 0) || /kết thúc|tiêu diệt|hết giờ/i.test(msg)) {
+        hudEnded = true;
+      }
+    }
+    const nativeActive = Boolean(
+      typeof worldBossNativeClient !== "undefined" &&
+      worldBossNativeClient &&
+      typeof worldBossNativeClient.active === "function" &&
+      worldBossNativeClient.active()
+    );
+    const inArena = Boolean(
+      hud ||
+      document.querySelector(".world-boss-world") ||
+      document.getElementById("worldBossArena") ||
+      nativeActive ||
+      (typeof l !== "undefined" && l && l.worldBoss && l.worldBoss.eventId)
+    );
+    const inTown = Boolean(typeof l !== "undefined" && l && l.town);
+    const backBtn = document.getElementById("bBack");
+    const hasBackBtn = Boolean(backBtn && !backBtn.hidden && backBtn.offsetParent !== null);
+    return { inArena, nativeActive, hudEnded, inTown, hasBackBtn };
+  },
   getStatus: async function () {
     if (typeof o === "undefined" || !o || !o.fac || typeof localTradeApi !== "function" || typeof m0 !== "number") {
       return { ok: false, reason: "not_ready" };
@@ -2091,25 +2121,41 @@ window.__VLM_WORLD_BOSS__ = {
       const boss = data && data.boss;
       const sched = data && data.schedule;
       const serverNow = Number(data && data.serverNow) || Date.now();
-      const live = Boolean(boss && boss.phase === "active" && serverNow < boss.endsAt);
-      const refTimes = live ? boss : (sched || boss || {});
-      const inArena = Boolean(
-        document.querySelector(".world-boss-native-hud") ||
-        document.getElementById("worldBossArena") ||
-        (typeof l !== "undefined" && l && l.worldBoss && l.worldBoss.eventId)
+      const hp = boss && Number.isFinite(Number(boss.hp)) ? Number(boss.hp) : 0;
+      const maxHp = boss && Number.isFinite(Number(boss.maxHp)) ? Number(boss.maxHp) : 0;
+      const reason = boss && boss.reason ? String(boss.reason) : "";
+      const eventId = boss && boss.id ? String(boss.id) : "";
+      const dead = Boolean(
+        boss && (
+          boss.phase === "ended" ||
+          reason === "killed" ||
+          (maxHp > 0 && hp <= 0) ||
+          (Number(boss.endsAt) > 0 && serverNow >= Number(boss.endsAt))
+        )
       );
+      const live = Boolean(boss && boss.phase === "active" && !dead && serverNow < boss.endsAt);
+      const refTimes = live ? boss : (sched || boss || {});
+      const loc = this.getLocalState();
       return {
         ok: true,
         enabled: Boolean(data && data.enabled),
         native: native,
         live: live,
-        continuous: Boolean(boss && boss.continuous),
+        dead: dead,
+        eventId: eventId,
+        hp: hp,
+        maxHp: maxHp,
+        reason: reason,
+        continuous: Boolean(data && data.continuous),
         serverNow: serverNow,
         startsAt: Number(refTimes && refTimes.startsAt) || 0,
         endsAt: Number(refTimes && refTimes.endsAt) || 0,
         phase: boss ? boss.phase : "none",
         participating: Boolean(data && data.me && data.me.participating),
-        inArena: inArena
+        inArena: loc.inArena,
+        nativeActive: loc.nativeActive,
+        hudEnded: loc.hudEnded,
+        inTown: loc.inTown
       };
     } catch (err) {
       return { ok: false, reason: String(err && err.message ? err.message : err) };
@@ -2152,6 +2198,31 @@ window.__VLM_WORLD_BOSS__ = {
     } catch (err) {
       return { ok: false, reason: String(err && err.message ? err.message : err) };
     }
+  },
+  finishAndExitArena: async function () {
+    const loc = this.getLocalState();
+    let synced = false;
+    if ((loc.nativeActive || loc.inArena) &&
+        typeof localEquipmentSourceCommand === "function" &&
+        typeof localEquipmentSourceActive === "function" &&
+        localEquipmentSourceActive()) {
+      try {
+        await localEquipmentSourceCommand("sync");
+        synced = true;
+      } catch (_) {}
+    }
+    this.closeArenaIfEnded();
+    try {
+      if (document.getElementById("worldBossPanel") && typeof n0 === "function") n0();
+    } catch (_) {}
+    let exitedTown = false;
+    if (typeof l !== "undefined" && l && l.town) {
+      const backBtn = document.getElementById("bBack");
+      if (backBtn) {
+        try { backBtn.click(); exitedTown = true; } catch (_) {}
+      }
+    }
+    return { ok: true, synced, exitedTown };
   }
 };
 
