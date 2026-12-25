@@ -89,6 +89,8 @@ fun AutoConfigDialog(
     var tt2BuyQtyText by remember(tabIndex) { mutableStateOf(currentConfig.tt2BuyQty.toString()) }
     var ttlBuyQtyText by remember(tabIndex) { mutableStateOf(currentConfig.ttlBuyQty.toString()) }
     var qhtBuyQtyText by remember(tabIndex) { mutableStateOf(currentConfig.qhtBuyQty.toString()) }
+    var ldtUseQtyText by remember(tabIndex) { mutableStateOf(currentConfig.ldtUseQty.toString()) }
+    var ldtBuyQtyText by remember(tabIndex) { mutableStateOf(currentConfig.ldtBuyQty.toString()) }
     var statusNotice by remember(tabIndex) { mutableStateOf<String?>(null) }
 
     LaunchedEffect(tabIndex, currentConfig.on) {
@@ -110,7 +112,9 @@ fun AutoConfigDialog(
         ),
         tt2BuyQty = parseClampedRange(tt2BuyQtyText, AutoConfig.BUY_QTY_MIN, AutoConfig.BUY_QTY_MAX, 1),
         ttlBuyQty = parseClampedRange(ttlBuyQtyText, AutoConfig.BUY_QTY_MIN, AutoConfig.BUY_QTY_MAX, 1),
-        qhtBuyQty = parseClampedRange(qhtBuyQtyText, AutoConfig.BUY_QTY_MIN, AutoConfig.BUY_QTY_MAX, 1)
+        qhtBuyQty = parseClampedRange(qhtBuyQtyText, AutoConfig.BUY_QTY_MIN, AutoConfig.BUY_QTY_MAX, 1),
+        ldtUseQty = parseClamped(ldtUseQtyText, AutoConfig.LDT_QTY_MAX),
+        ldtBuyQty = parseClamped(ldtBuyQtyText, AutoConfig.LDT_QTY_MAX)
     )
 
     Dialog(onDismissRequest = onDismiss) {
@@ -342,9 +346,16 @@ fun AutoConfigDialog(
                     AutoCheckRow("Dã Tẩu, Sát Thủ", dtStChecked, "auto_check_dt_st") { checked ->
                         draft = draft.copy(dt = checked, st = checked)
                     }
-                    AutoCheckRow("Mua LBDT", draft.ldtMua, "auto_check_ldtMua") {
-                        draft = draft.copy(ldtMua = it)
-                    }
+                    LdtConfigCard(
+                        useChecked = draft.ldtUse,
+                        useQtyText = ldtUseQtyText,
+                        buyChecked = draft.ldtMua,
+                        buyQtyText = ldtBuyQtyText,
+                        onToggleUse = { draft = draft.copy(ldtUse = it) },
+                        onUseQtyChange = { ldtUseQtyText = it },
+                        onToggleBuy = { draft = draft.copy(ldtMua = it) },
+                        onBuyQtyChange = { ldtBuyQtyText = it }
+                    )
                     AutoCheckRow("Đổi Phúc Duyên", draft.pd, "auto_check_pd") {
                         draft = draft.copy(pd = it)
                     }
@@ -352,7 +363,7 @@ fun AutoConfigDialog(
                         draft = draft.copy(pb = it)
                     }
                     AutoCheckRow("Boss tuần (Khiêu chiến + Nhận rương)", draft.wb, "auto_check_wb") { draft = draft.copy(wb = it) }
-                    AutoCheckRow("Boss Hoàng Kim Thế Giới (12h & 20h)", draft.worldBossHk, "auto_check_worldBossHk") { draft = draft.copy(worldBossHk = it) }
+                    AutoCheckRow("Boss Hoàng Kim Thế Giới (12h & 22h)", draft.worldBossHk, "auto_check_worldBossHk") { draft = draft.copy(worldBossHk = it) }
 
                     // 3. Ưu tiên sau khi hết hoạt động: Luyện Công (+ Chọn map) HOẶC Leo Tháp (Xa em ra / Bình thường)
                     AutoCheckRow(
@@ -1410,6 +1421,136 @@ private fun AntiLagCornerSection(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun LdtConfigCard(
+    useChecked: Boolean,
+    useQtyText: String,
+    buyChecked: Boolean,
+    buyQtyText: String,
+    onToggleUse: (Boolean) -> Unit,
+    onUseQtyChange: (String) -> Unit,
+    onToggleBuy: (Boolean) -> Unit,
+    onBuyQtyChange: (String) -> Unit
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 3.dp),
+        shape = RoundedCornerShape(6.dp),
+        color = Color(0xBA18231E),
+        border = BorderStroke(1.dp, if (useChecked || buyChecked) Color(0xFF10B981) else Color(0xFF5A4929))
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 40.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable { onToggleUse(!useChecked) }
+                        .testTag("auto_check_ldtUse"),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Checkbox(
+                        checked = useChecked,
+                        onCheckedChange = onToggleUse,
+                        colors = CheckboxDefaults.colors(
+                            checkedColor = Color(0xFF10B981),
+                            uncheckedColor = Color(0xFF64748B)
+                        )
+                    )
+                    Text(
+                        text = "Dùng LBDT",
+                        color = if (useChecked) Color.White else Color(0xFFCBD5E1),
+                        fontSize = 10.sp,
+                        fontWeight = if (useChecked) FontWeight.SemiBold else FontWeight.Normal
+                    )
+                }
+                Text(text = "SL:", color = Color(0xFF94A3B8), fontSize = 9.5.sp)
+                OutlinedTextField(
+                    value = useQtyText,
+                    onValueChange = { raw -> onUseQtyChange(raw.filter { it.isDigit() }.take(3)) },
+                    enabled = useChecked,
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Color(0xFFF2D18C),
+                        unfocusedBorderColor = Color(0xFF5A4929),
+                        focusedTextColor = Color.White,
+                        unfocusedTextColor = Color.White
+                    ),
+                    textStyle = androidx.compose.ui.text.TextStyle(fontSize = 11.sp),
+                    modifier = Modifier
+                        .width(66.dp)
+                        .height(48.dp)
+                        .testTag("auto_num_ldtUseQty")
+                )
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 40.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable { onToggleBuy(!buyChecked) }
+                        .testTag("auto_check_ldtMua"),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Checkbox(
+                        checked = buyChecked,
+                        onCheckedChange = onToggleBuy,
+                        colors = CheckboxDefaults.colors(
+                            checkedColor = Color(0xFFD4AF5E),
+                            uncheckedColor = Color(0xFF64748B)
+                        )
+                    )
+                    Text(
+                        text = "Mua LBDT (20 KNB)",
+                        color = if (buyChecked) Color(0xFFFDE68A) else Color(0xFF94A3B8),
+                        fontSize = 10.sp,
+                        fontWeight = if (buyChecked) FontWeight.SemiBold else FontWeight.Normal,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Text(text = "SL:", color = Color(0xFF94A3B8), fontSize = 9.5.sp)
+                OutlinedTextField(
+                    value = buyQtyText,
+                    onValueChange = { raw -> onBuyQtyChange(raw.filter { it.isDigit() }.take(3)) },
+                    enabled = buyChecked,
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Color(0xFFF2D18C),
+                        unfocusedBorderColor = Color(0xFF5A4929),
+                        focusedTextColor = Color.White,
+                        unfocusedTextColor = Color.White
+                    ),
+                    textStyle = androidx.compose.ui.text.TextStyle(fontSize = 11.sp),
+                    modifier = Modifier
+                        .width(66.dp)
+                        .height(48.dp)
+                        .testTag("auto_num_ldtBuyQty")
+                )
+            }
+            Text(
+                text = "Nhập 1–100 hoặc 0 = tối đa máy chủ (hiện 100/ngày, +1 lượt/cái).",
+                color = Color(0xFF94A3B8),
+                fontSize = 8.5.sp,
+                modifier = Modifier.padding(start = 6.dp, end = 4.dp, bottom = 2.dp)
+            )
         }
     }
 }

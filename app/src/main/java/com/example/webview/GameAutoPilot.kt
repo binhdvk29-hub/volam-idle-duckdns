@@ -79,7 +79,10 @@ data class AutoConfig(
     val on: Boolean = false,
     val theGiaoDich: Boolean = false,
     val dt: Boolean = true,
+    val ldtUse: Boolean = true,
+    val ldtUseQty: Int = 0,
     val ldtMua: Boolean = true,
+    val ldtBuyQty: Int = 1,
     val k2k: Int = 0,
     val pd: Boolean = true,
     val st: Boolean = true,
@@ -127,7 +130,10 @@ data class AutoConfig(
         o.put("on", on)
         o.put("theGiaoDich", theGiaoDich)
         o.put("dt", dt)
+        o.put("ldtUse", ldtUse)
+        o.put("ldtUseQty", clampLdtQty(ldtUseQty))
         o.put("ldtMua", ldtMua)
+        o.put("ldtBuyQty", clampLdtQty(ldtBuyQty))
         o.put("k2k", k2k)
         o.put("pd", pd)
         o.put("st", st)
@@ -219,6 +225,7 @@ data class AutoConfig(
         const val ANTI_LAG_DELAY_MAX = 60
         const val BUY_QTY_MIN = 1
         const val BUY_QTY_MAX = 100
+        const val LDT_QTY_MAX = 100
 
         const val ORBIT_AUTO = "AUTO"
         const val ORBIT_MELEE = "MELEE"
@@ -244,6 +251,8 @@ data class AutoConfig(
         fun clampAntiLagDelaySec(v: Int): Int = v.coerceIn(ANTI_LAG_DELAY_MIN, ANTI_LAG_DELAY_MAX)
 
         fun clampBuyQty(v: Int): Int = v.coerceIn(BUY_QTY_MIN, BUY_QTY_MAX)
+
+        fun clampLdtQty(v: Int): Int = v.coerceIn(0, LDT_QTY_MAX)
 
         fun normalizeThapAfterMode(raw: String?): String {
             return when (raw?.trim()?.uppercase()) {
@@ -574,7 +583,10 @@ data class AutoConfig(
                 on = o.optBoolean("on", DEF.on),
                 theGiaoDich = o.optBoolean("theGiaoDich", DEF.theGiaoDich),
                 dt = o.optBoolean("dt", DEF.dt),
+                ldtUse = o.optBoolean("ldtUse", DEF.ldtUse),
+                ldtUseQty = clampLdtQty(o.optInt("ldtUseQty", DEF.ldtUseQty)),
                 ldtMua = o.optBoolean("ldtMua", DEF.ldtMua),
+                ldtBuyQty = clampLdtQty(o.optInt("ldtBuyQty", DEF.ldtBuyQty)),
                 k2k = 0,
                 pd = o.optBoolean("pd", DEF.pd),
                 st = o.optBoolean("st", DEF.st),
@@ -635,7 +647,7 @@ class GameAutoPilot(
         private const val TICK_MS = 25_000L
         private const val FULL_EVERY = 5L
         private const val SWEEP_7M_MS = 7L * 60L * 1000L
-        const val SCRIPT_VER = "vlmauto-112"
+        const val SCRIPT_VER = "vlmauto-113"
         const val KNB_NGAY_MAX = 1000
     }
 
@@ -1166,7 +1178,7 @@ class GameAutoPilot(
     return norm(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
   };
 
-  var DEF = { on: false, theGiaoDich: false, dt: true, ldtMua: true, k2k: 0, pd: true, st: true, lbMua: 0,
+  var DEF = { on: false, theGiaoDich: false, dt: true, ldtUse: true, ldtUseQty: 0, ldtMua: true, ldtBuyQty: 1, k2k: 0, pd: true, st: true, lbMua: 0,
     knbMua: 0, knbGiu: 0, qua: true, evHb: false, evDhb: false, khan: true, ttl: true,
     ttlMua: false, tt2: true, tt2Mua: false, pb: true, afterDailyEnabled: false, afterDailyFarm: false, farmMap: '', tbk: false, thap: false, thapAfterMode: 'NORMAL', thapNeDon: false, thapNeDonStyle: 'AUTO', thapMainSkill: '', qht: false, qhtMua: false,
     targetPriority: 'near', antiLagCorner: true, antiLagDelaySec: 12, ttlBuyQty: 1, tt2BuyQty: 1, qhtBuyQty: 1,
@@ -1507,6 +1519,8 @@ class GameAutoPilot(
     var prevOn = !!A.cfg.on;
     var prevSt = !!A.cfg.st;
     var prevDt = !!A.cfg.dt;
+    var prevLdtMua = !!A.cfg.ldtMua;
+    var prevLdtBuyQty = parseInt(A.cfg.ldtBuyQty, 10) || 0;
     var prevTtl = !!A.cfg.ttl;
     var prevXmas = !!(A.cfg.evChristmasCheckIn || A.cfg.evChristmasEscort || A.cfg.evChristmasBoss || A.cfg.evChristmasTree);
     var prevRewards = !!A.cfg.autoRewards;
@@ -1594,6 +1608,15 @@ class GameAutoPilot(
       A.cfg.ttlBuyQty = Math.min(100, Math.max(1, parseInt(A.cfg.ttlBuyQty, 10) || 1));
       A.cfg.tt2BuyQty = Math.min(100, Math.max(1, parseInt(A.cfg.tt2BuyQty, 10) || 1));
       A.cfg.qhtBuyQty = Math.min(100, Math.max(1, parseInt(A.cfg.qhtBuyQty, 10) || 1));
+      A.cfg.ldtUse = A.cfg.ldtUse !== false;
+      var rawLdtUseQty = parseInt(A.cfg.ldtUseQty, 10);
+      A.cfg.ldtUseQty = isNaN(rawLdtUseQty) ? 0 : Math.min(100, Math.max(0, rawLdtUseQty));
+      var rawLdtBuyQty = parseInt(A.cfg.ldtBuyQty, 10);
+      A.cfg.ldtBuyQty = isNaN(rawLdtBuyQty) ? 1 : Math.min(100, Math.max(0, rawLdtBuyQty));
+      if ((A.cfg.ldtMua && !prevLdtMua) || (A.cfg.ldtBuyQty === 0 && prevLdtBuyQty !== 0) || (A.cfg.ldtBuyQty > prevLdtBuyQty)) {
+        dayClear('ldtMuaDone');
+        delete A.cool.ldt;
+      }
       window.__VLM_TARGET_PRIO__ = A.cfg.targetPriority;
       if (A.cfg.on) window.__vlmUserManualOff = false;
       var hasTowerOrbit = !!(A.cfg.thapNeDon || (A.cfg.afterDailyEnabled && A.cfg.thap && !A.cfg.afterDailyFarm));
@@ -1662,7 +1685,7 @@ class GameAutoPilot(
       if (!prevTgd && A.cfg.theGiaoDich) {
         delete A.cool.theGd;
       }
-      var checkKeys = ['dt', 'ldtMua', 'pd', 'st', 'pb', 'tbk', 'afterDailyEnabled', 'afterDailyFarm', 'thap', 'thapNeDon', 'qua', 'khan', 'ttl', 'tt2', 'qht', 'theGiaoDich'];
+      var checkKeys = ['dt', 'ldtUse', 'ldtMua', 'pd', 'st', 'pb', 'tbk', 'afterDailyEnabled', 'afterDailyFarm', 'thap', 'thapNeDon', 'qua', 'khan', 'ttl', 'tt2', 'qht', 'theGiaoDich'];
       for (var ck = 0; ck < checkKeys.length; ck++) {
         var kName = checkKeys[ck];
         if (A.cfg[kName] && A.checkedQueue.indexOf(kName) < 0) {
@@ -2558,12 +2581,14 @@ class GameAutoPilot(
         var allowExtras = A.cfg.doAssassinBoat !== false;
         var dtAutoVal = live && typeof live.dtAuto === 'boolean' ? live.dtAuto : !!(dtObj.auto || s.autoDt);
         var autoLdtVal = live && typeof live.autoLdt === 'boolean' ? live.autoLdt : !!(s.autoLdt || dtObj.autoLdt);
-        var ldtCount = live ? (live.ldtCount | 0) : countItem(/lệnh bài dã tẩu|lbdt|ldt/i, 'ldt');
+        var ldtMaxNow = (live && live.ldtMax > 0) ? (live.ldtMax | 0) : 100;
+        var ldtCount = live ? (live.ldt | 0) : (live ? (live.ldtCount | 0) : countItem(/lệnh bài dã tẩu|lbdt|ldt/i, 'ldt'));
         var ldtUsedNow = live ? (live.ldtUsed | 0) : Math.max((dtObj.ldtDay === dtObj.day ? (dtObj.ldtUsed | 0) : 0), Math.ceil(((dtObj.extra | 0)) / 20));
-        var dtCanUseLdtNow = live ? !!live.dtCanUseLdt : (lvNum >= 20 && autoLdtVal && ldtCount > 0 && ldtUsedNow < 5 && today < 140);
-        var dtRemainingNow = live ? !!live.dtRemaining : (lvNum >= 20 && ((today < maxDt) || dtCanUseLdtNow));
+        var effLdtUseCap = getEffectiveLdtUseCap({ ldtMax: ldtMaxNow });
+        var rawCanUseLdt = live ? !!live.dtCanUseLdt : (lvNum >= 20 && autoLdtVal && ldtCount > 0 && ldtUsedNow < ldtMaxNow && today < 140);
+        var dtCanUseLdtNow = Boolean(rawCanUseLdt && ldtCount > 0 && ldtUsedNow < effLdtUseCap && today < 140);
+        var dtRemainingNow = Boolean(lvNum >= 20 && ((today < maxDt) || dtCanUseLdtNow));
         var ldtMuaNow = live ? (live.ldtMua | 0) : ((s.ldtBuy && s.ldtBuy.n) | 0);
-        var ldtMaxNow = (live && live.ldtMax > 0) ? (live.ldtMax | 0) : 5;
         var lbCount = live ? (live.lb | 0) : countItem(/lệnh bài sát thủ|satthu/i, 'lb');
         var stExhausted = !allowExtras || (live ? (lbCount <= 0 || (dtClockReady && !live.lbOk)) : false);
         var boatCount = (allowExtras && live) ? (live.boatLeft | 0) : 0;
@@ -2816,9 +2841,10 @@ class GameAutoPilot(
 
     if (A.cfg.thapNeDon) return;
     var dt = I.dt || {};
-    var can = (A.cfg.dt && (!dt.auto || !I.autoLdt)) || (A.cfg.st && !I.autoSt);
+    var wantAutoLdt = !!(A.cfg.dt && getEffectiveLdtUseCap(I) > (I.ldtUsed | 0));
+    var can = (A.cfg.dt && (!dt.auto || I.autoLdt !== wantAutoLdt)) || (A.cfg.st && !I.autoSt);
     if (!can || !ready('tt', 60000)) return;
-    var r = await api('troThu', { dt: !!A.cfg.dt, ldt: !!A.cfg.dt, st: !!A.cfg.st });
+    var r = await api('troThu', { dt: !!A.cfg.dt, ldt: wantAutoLdt, st: !!A.cfg.st });
     if (r && r.ok && r.bat && r.bat.length) {
       var ten = { dt: 'Dã Tẩu tự trả / nhận', ldt: 'tự dùng Lệnh Bài Dã Tẩu', st: 'tự gọi Sát Thủ' };
       var ds = [];
@@ -4432,6 +4458,22 @@ class GameAutoPilot(
     }
   }
 
+  function getEffectiveLdtUseCap(I) {
+    if (A.cfg.ldtUse === false) return 0;
+    var srvCap = (I && I.ldtMax > 0) ? (I.ldtMax | 0) : 100;
+    var raw = parseInt(A.cfg.ldtUseQty, 10);
+    var cfgCap = (!isNaN(raw) && raw > 0) ? raw : srvCap;
+    return Math.min(srvCap, cfgCap);
+  }
+
+  function getEffectiveLdtBuyCap(I) {
+    if (!A.cfg.ldtMua) return 0;
+    var srvCap = (I && I.ldtMax > 0) ? (I.ldtMax | 0) : 100;
+    var raw = parseInt(A.cfg.ldtBuyQty, 10);
+    var cfgCap = (!isNaN(raw) && raw > 0) ? raw : srvCap;
+    return Math.min(srvCap, cfgCap);
+  }
+
   function need(I) {
     var dt = I.dt || {};
     if (dt.du) return 0;
@@ -4455,12 +4497,15 @@ class GameAutoPilot(
 
     if (A.cfg.thapNeDon) return;
     if ((I.lvl | 0) < 20) return;
-    if ((I.ldtMax | 0) > 0 && (I.ldtMua | 0) >= (I.ldtMax | 0)) {
+    var ldtSrvCap = (I.ldtMax | 0) > 0 ? (I.ldtMax | 0) : 100;
+    var ldtUseCap = getEffectiveLdtUseCap(I);
+    var ldtBuyCap = getEffectiveLdtBuyCap(I);
+    if (ldtBuyCap > 0 && (I.ldtMua | 0) >= Math.min(ldtBuyCap, ldtSrvCap)) {
       dayAdd('ldtMuaDone', 1);
     }
 
-    // 0. Nếu đã đạt trần lượt hiện tại và server còn cho phép dùng Lệnh Bài Dã Tẩu (used < 5 && today < 140) -> dùng ẩn ngay (+20 lượt)
-    if (A.cfg.dt && I.dtClockReady !== false && I.dtCanUseLdt === true) {
+    // 0. Nếu đã đạt trần lượt hiện tại và còn trong giới hạn dùng LBDT (người chơi chọn & trần server) -> dùng ẩn ngay (+1 lượt)
+    if (A.cfg.dt && I.dtClockReady !== false && ldtUseCap > 0 && (I.ldtUsed | 0) < ldtUseCap && I.dtCanUseLdt === true) {
       var dtCur = I.dt || {};
       var dtMaxCur = (dtCur.max | 0) > 0 ? (dtCur.max | 0) : 40;
       if ((dtCur.today | 0) >= dtMaxCur &&
@@ -4468,46 +4513,60 @@ class GameAutoPilot(
           window.__VLM_GAME_ACTIONS__ &&
           typeof window.__VLM_GAME_ACTIONS__.useDaTauTicketIfReady === 'function') {
         var uRes = await runWithTxLock(function () {
-          return window.__VLM_GAME_ACTIONS__.useDaTauTicketIfReady();
+          return window.__VLM_GAME_ACTIONS__.useDaTauTicketIfReady(ldtUseCap);
         }, 3000);
         if (uRes && uRes.used) {
-          note('dùng ẩn Lệnh Bài Dã Tẩu (+20 lượt: ' + (uRes.today | 0) + '/' + (uRes.limit | 0) + ', đã dùng ' + (uRes.ldtUsed | 0) + '/5)');
+          note('dùng ẩn Lệnh Bài Dã Tẩu (+1 lượt: ' + (uRes.today | 0) + '/' + (uRes.limit | 0) + ', đã dùng ' + (uRes.ldtUsed | 0) + '/' + ldtUseCap + ')');
           var Iu = await info();
           if (Iu) I = Iu;
         }
       }
     }
 
-    // 1. Mua Lenh Bai Da Tau bang KNB (Ky Tran Cac) - gioi han an toan toi da 5/ngay de tranh mua nham 100 lan
-    if (A.cfg.ldtMua && dayGet('ldtMuaDone') < 1) {
-      var ldtDailyNeed = Math.max(0, 5 - (I.ldtUsed | 0) - (I.ldtCount | 0));
-      var remKtc0 = Math.min(ldtDailyNeed, Math.max(0, (I.ldtMax | 0) - (I.ldtMua | 0)));
-      var wantN0 = remKtc0;
+    // 1. Mua Lenh Bai Da Tau bang KNB (Ky Tran Cac) theo so luong nguoi choi chon (0 = toi da server)
+    if (A.cfg.ldtMua && ldtBuyCap > 0 && dayGet('ldtMuaDone') < 1) {
+      var computeLdtWant = function (stObj) {
+        var srvMax = (stObj && stObj.ldtMax > 0) ? (stObj.ldtMax | 0) : 100;
+        var bCap = getEffectiveLdtBuyCap(stObj);
+        var uCap = getEffectiveLdtUseCap(stObj);
+        var remByCfg = Math.max(0, Math.min(bCap, srvMax) - (stObj.ldtMua | 0));
+        if (A.cfg.ldtUse !== false) {
+          var bagNow = (typeof stObj.ldt === 'number') ? (stObj.ldt | 0) : (stObj.ldtCount | 0);
+          var needForUse = Math.max(0, uCap - (stObj.ldtUsed | 0) - bagNow);
+          return Math.min(remByCfg, needForUse);
+        }
+        return remByCfg;
+      };
+      var wantN0 = computeLdtWant(I);
       if (wantN0 > 0 && ready('ldt', 35000)) {
         var got = 0, doi = false;
-        for (var i = 0; i < 3; i++) {
-          var ldtNeedStep = Math.max(0, 5 - (I.ldtUsed | 0) - (I.ldtCount | 0));
-          var remKtc = Math.min(ldtNeedStep, Math.max(0, (I.ldtMax | 0) - (I.ldtMua | 0)));
-          var n = remKtc;
-          if (n <= 0) break;
-          var r = await api('muaKtc', { k: 'ldt', n: n });
-          var I2 = await info();
-          if (I2) I = I2;
-          if (r && r.ok && r.n > 0) got += r.n;
-          if ((I.ldtMax | 0) > 0 && (I.ldtMua | 0) >= (I.ldtMax | 0)) {
-            dayAdd('ldtMuaDone', 1);
-            break;
-          }
-          if (r && r.ok && r.n >= n) break;
-          if (doi || !(A.cfg.k2k > 0)) break;
+        var n = wantN0;
+        var r = await api('muaKtc', { k: 'ldt', n: n });
+        var I2 = await info();
+        if (I2) I = I2;
+        if (r && r.ok && r.n > 0) got += (r.n | 0);
+        if ((I.ldtMua | 0) >= Math.min(getEffectiveLdtBuyCap(I), (I.ldtMax | 0) > 0 ? (I.ldtMax | 0) : 100)) {
+          dayAdd('ldtMuaDone', 1);
+        } else if ((!r || !r.ok || (r.n | 0) < n) && !doi && (A.cfg.k2k > 0)) {
           doi = true;
           var gia = (I.gia && I.gia.ldt) || 20;
           var can = (n - (r && r.n ? (r.n | 0) : 0)) * gia - (I.knbk | 0);
-          if (!await k2k(can)) break;
-          var I3 = await info();
-          if (I3) I = I3;
+          if (await k2k(can)) {
+            var I3 = await info();
+            if (I3) I = I3;
+            var nRetry = computeLdtWant(I);
+            if (nRetry > 0) {
+              var rRetry = await api('muaKtc', { k: 'ldt', n: nRetry });
+              if (rRetry && rRetry.ok && rRetry.n > 0) got += (rRetry.n | 0);
+              var I4k = await info();
+              if (I4k) I = I4k;
+              if ((I.ldtMua | 0) >= Math.min(getEffectiveLdtBuyCap(I), (I.ldtMax | 0) > 0 ? (I.ldtMax | 0) : 100)) {
+                dayAdd('ldtMuaDone', 1);
+              }
+            }
+          }
         }
-        if (got) note('mua ' + got + ' Lệnh Bài Dã Tẩu');
+        if (got) note('mua ' + got + ' Lệnh Bài Dã Tẩu (' + (I.ldtMua | 0) + '/' + Math.min(getEffectiveLdtBuyCap(I), (I.ldtMax | 0) > 0 ? (I.ldtMax | 0) : 100) + ')');
       }
     }
 
@@ -7778,7 +7837,7 @@ class GameAutoPilot(
       return;
     }
 
-    // 1. Theo dõi tiến triển Dã Tẩu (bám sát giới hạn server: max 140 lượt & max 5 LĐT/ngày) & Phó Bản
+    // 1. Theo dõi tiến triển Dã Tẩu (bám sát giới hạn người chơi & trần server: max 140 lượt, +1 lượt/LĐT) & Phó Bản
     var dtToday = (t.today | 0);
     var dtMaxCur = (t.max | 0) > 0 ? (t.max | 0) : 40;
     if (dtToday !== A.dtLastToday) {
@@ -7791,9 +7850,10 @@ class GameAutoPilot(
     var stFresh = !!(A.st && (now - A.stT < 20000));
     var ldtInBag = (I.ldt | 0);
     var ldtUsedToday = (I.ldtUsed | 0);
+    var ldtUseCapCur = getEffectiveLdtUseCap(I);
     var dtCanUseLdt = (typeof I.dtCanUseLdt === 'boolean')
-      ? I.dtCanUseLdt
-      : (lv >= 20 && I.autoLdt !== false && ldtInBag > 0 && ldtUsedToday < 5 && dtToday < 140);
+      ? (I.dtCanUseLdt && ldtUsedToday < ldtUseCapCur)
+      : (lv >= 20 && I.autoLdt !== false && ldtInBag > 0 && ldtUsedToday < ldtUseCapCur && dtToday < 140);
     var dtDoneByApi = !!(
       dtToday >= 140 ||
       (dtToday >= dtMaxCur && !dtCanUseLdt) ||
@@ -7807,17 +7867,17 @@ class GameAutoPilot(
         if (dtToday >= dtMaxCur && dtCanUseLdt &&
             window.__VLM_GAME_ACTIONS__ &&
             typeof window.__VLM_GAME_ACTIONS__.useDaTauTicketIfReady === 'function') {
-          var uHeal = await window.__VLM_GAME_ACTIONS__.useDaTauTicketIfReady();
+          var uHeal = await window.__VLM_GAME_ACTIONS__.useDaTauTicketIfReady(ldtUseCapCur);
           if (uHeal && uHeal.used) {
-            note('[Dã Tẩu] Tự dùng Lệnh Bài Dã Tẩu (+20 lượt) khi chạm trần ' + dtToday + '/' + dtMaxCur);
+            note('[Dã Tẩu] Tự dùng Lệnh Bài Dã Tẩu (+1 lượt) khi chạm trần ' + dtToday + '/' + dtMaxCur);
           }
         }
         if (window.__VLM_GAME_ACTIONS__ && typeof window.__VLM_GAME_ACTIONS__.setQuestHelpers === 'function') {
-          window.__VLM_GAME_ACTIONS__.setQuestHelpers(true, true);
+          window.__VLM_GAME_ACTIONS__.setQuestHelpers(true, ldtUseCapCur > ldtUsedToday);
         }
         ensureGameAutoOn(true);
         A.dtQuestSince = now;
-        note('Dã Tẩu chưa xong (' + dtToday + '/' + dtMaxCur + ', LBDT=' + ldtInBag + ', dùng=' + ldtUsedToday + '/100) -> giữ Nhiệm Vụ & kích hoạt lại tự động');
+        note('Dã Tẩu chưa xong (' + dtToday + '/' + dtMaxCur + ', LBDT=' + ldtInBag + ', dùng=' + ldtUsedToday + '/' + ldtUseCapCur + ') -> giữ Nhiệm Vụ & kích hoạt lại tự động');
       }
     } else {
       A.dtQuestSince = 0;
