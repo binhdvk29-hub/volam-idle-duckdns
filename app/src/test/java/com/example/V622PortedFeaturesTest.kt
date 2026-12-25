@@ -291,6 +291,8 @@ class V622PortedFeaturesTest {
         assertTrue(watchdog.contains("REWARD_BLOCKER_RELOAD_TIMEOUT"))
         assertTrue(watchdog.contains("REWARD_BLOCKER_MAXED"))
         assertTrue(watchdog.contains("__vlm_rw_reload_cnt"))
+        assertTrue(watchdog.contains("rwClearStalePendingKeys"))
+        assertTrue(watchdog.contains("vltk_reward_pending:"))
         assertTrue(watchdog.contains("90000"))
 
         val autoLogin = GameScriptInjector.buildAutoLoginStepScript(0, "user", "pass", 0)

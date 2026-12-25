@@ -309,15 +309,26 @@ object GameScriptInjector {
                     rwWinStart = nowRw;
                     rwCnt = 0;
                 }
-                if (rwCnt >= 3) {
-                    if (!window.__vlmRewardMaxWarned) {
-                        window.__vlmRewardMaxWarned = true;
-                        if (window.AndroidBridge && window.AndroidBridge.onGameLog) {
-                            window.AndroidBridge.onGameLog(tabIdx, "⚠️ Khóa giao dịch lặp lại 3 lần/10 phút — tạm dừng tự reload để bạn kiểm tra");
+                var rwClearStalePendingKeys = function() {
+                    var cleared = 0;
+                    try {
+                        var keys = [];
+                        for (var ri = 0; ri < localStorage.length; ri++) {
+                            var rk = localStorage.key(ri);
+                            if (rk && rk.indexOf('vltk_reward_pending:') === 0) keys.push(rk);
                         }
-                    }
-                    return "REWARD_BLOCKER_MAXED";
-                }
+                        for (var rj = 0; rj < keys.length; rj++) {
+                            localStorage.removeItem(keys[rj]);
+                            cleared++;
+                        }
+                    } catch (eRwClr) {}
+                    try {
+                        if (window.localGameStorage && typeof window.localGameStorage.unfreeze === 'function') {
+                            window.localGameStorage.unfreeze();
+                        }
+                    } catch (eRwUf) {}
+                    return cleared;
+                };
                 var rwRecordReload = function() {
                     try {
                         sessionStorage.setItem('__vlm_rw_reload_cnt', String(rwCnt + 1));
@@ -334,6 +345,7 @@ object GameScriptInjector {
                     fetch('/api/health', { cache: 'no-store' }).then(function(r) {
                         window.__vlmRwHealthPending = false;
                         if (r && r.ok) {
+                            rwClearStalePendingKeys();
                             rwRecordReload();
                             __vlmBumpRecoveryCount();
                             if (window.AndroidBridge && window.AndroidBridge.onGameLog) {
@@ -353,6 +365,28 @@ object GameScriptInjector {
                         window.__vlmRwHealthPending = false;
                     });
                 };
+                if (rwCnt >= 3) {
+                    var rwMaxWaitMs = 180000;
+                    var rwSinceMaxRel = rwLastRelAt ? (nowRw - rwLastRelAt) : rwMaxWaitMs;
+                    if (rwSinceMaxRel >= rwMaxWaitMs) {
+                        try {
+                            sessionStorage.setItem('__vlm_rw_reload_cnt', '0');
+                            sessionStorage.setItem('__vlm_rw_reload_at', String(nowRw));
+                            sessionStorage.setItem('__vlm_rw_reload_win_start', String(nowRw));
+                        } catch (eRwRst) {}
+                        rwCnt = 0;
+                        rwWinStart = nowRw;
+                        rwTriggerHealthReload("🔄 Tự dọn khóa giao dịch cũ (vltk_reward_pending) & tải lại tab...");
+                        return "REWARD_BLOCKER_DEADLOCK_RELOAD";
+                    }
+                    if (!window.__vlmRewardMaxWarned) {
+                        window.__vlmRewardMaxWarned = true;
+                        if (window.AndroidBridge && window.AndroidBridge.onGameLog) {
+                            window.AndroidBridge.onGameLog(tabIdx, "⚠️ Khóa giao dịch lặp lại 3 lần/10 phút — tự dọn & tải lại sau 3 phút...");
+                        }
+                    }
+                    return "REWARD_BLOCKER_MAXED";
+                }
                 if (rwBlocker.isDeadlock) {
                     var rwBackoffMs = rwCnt === 0 ? 6000 : (rwCnt === 1 ? 15000 : 30000);
                     var rwWaitMs = rwBackoffMs > 6000 ? rwBackoffMs : 6000;
