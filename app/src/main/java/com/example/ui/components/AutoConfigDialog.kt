@@ -91,6 +91,9 @@ fun AutoConfigDialog(
     var qhtBuyQtyText by remember(tabIndex) { mutableStateOf(currentConfig.qhtBuyQty.toString()) }
     var ldtUseQtyText by remember(tabIndex) { mutableStateOf(currentConfig.ldtUseQty.toString()) }
     var ldtBuyQtyText by remember(tabIndex) { mutableStateOf(currentConfig.ldtBuyQty.toString()) }
+    var autoCloseIdleSecText by remember(tabIndex) { mutableStateOf(currentConfig.autoCloseIdleSec.toString()) }
+    var towerDailyLimitText by remember(tabIndex) { mutableStateOf(currentConfig.towerDailyLimit.toString()) }
+    var towerStuckCdText by remember(tabIndex) { mutableStateOf(currentConfig.towerStuckCooldownMin.toString()) }
     var statusNotice by remember(tabIndex) { mutableStateOf<String?>(null) }
 
     LaunchedEffect(tabIndex, currentConfig.on) {
@@ -114,7 +117,15 @@ fun AutoConfigDialog(
         ttlBuyQty = parseClampedRange(ttlBuyQtyText, AutoConfig.BUY_QTY_MIN, AutoConfig.BUY_QTY_MAX, 1),
         qhtBuyQty = parseClampedRange(qhtBuyQtyText, AutoConfig.BUY_QTY_MIN, AutoConfig.BUY_QTY_MAX, 1),
         ldtUseQty = parseClamped(ldtUseQtyText, AutoConfig.LDT_QTY_MAX),
-        ldtBuyQty = parseClamped(ldtBuyQtyText, AutoConfig.LDT_QTY_MAX)
+        ldtBuyQty = parseClamped(ldtBuyQtyText, AutoConfig.LDT_QTY_MAX),
+        autoCloseIdleSec = parseClamped(autoCloseIdleSecText, AutoConfig.AUTO_CLOSE_IDLE_MAX),
+        towerDailyLimit = parseClamped(towerDailyLimitText, AutoConfig.TOWER_DAILY_LIMIT_MAX),
+        towerStuckCooldownMin = parseClampedRange(
+            towerStuckCdText,
+            AutoConfig.TOWER_STUCK_CD_MIN,
+            AutoConfig.TOWER_STUCK_CD_MAX,
+            10
+        )
     )
 
     Dialog(onDismissRequest = onDismiss) {
@@ -442,6 +453,62 @@ fun AutoConfigDialog(
                         onToggle = { draft = draft.copy(antiLagCorner = it) },
                         onDelayChange = { antiLagDelayText = it }
                     )
+                    AutoNumberRow(
+                        label = "Tự đóng cửa sổ chức năng sau khi rảnh",
+                        value = autoCloseIdleSecText,
+                        suffix = "giây (0 = không tắt)",
+                        max = AutoConfig.AUTO_CLOSE_IDLE_MAX,
+                        testTag = "auto_num_autoCloseIdleSec"
+                    ) { autoCloseIdleSecText = it }
+                    AutoNumberRow(
+                        label = "Giới hạn tầng Leo Tháp / ngày",
+                        value = towerDailyLimitText,
+                        suffix = "tầng (0 = không giới hạn)",
+                        max = AutoConfig.TOWER_DAILY_LIMIT_MAX,
+                        testTag = "auto_num_towerDailyLimit"
+                    ) { towerDailyLimitText = it }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(text = "Đạt giới hạn Tháp:", color = Color(0xFFCBD5E1), fontSize = 9.5.sp)
+                        listOf("farm" to "Chuyển Luyện công", "keep" to "Giữ trong Tháp").forEach { (k, label) ->
+                            val isSel = draft.towerAfterLimitMode == k
+                            Surface(
+                                modifier = Modifier
+                                    .clickable { draft = draft.copy(towerAfterLimitMode = k) }
+                                    .testTag("auto_tower_after_$k"),
+                                shape = RoundedCornerShape(4.dp),
+                                color = if (isSel) Color(0xFFB08434) else Color(0xBA18231E),
+                                border = BorderStroke(1.dp, if (isSel) Color(0xFFF2D18C) else Color(0xFF5A4929))
+                            ) {
+                                Text(
+                                    text = label,
+                                    color = if (isSel) Color.Black else Color(0xFFCBD5E1),
+                                    fontSize = 9.sp,
+                                    fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                    }
+                    AutoCheckRow(
+                        label = "Chống kẹt Tháp (rút ra nghỉ khi chết 3 lần / 3p không giảm HP)",
+                        checked = draft.towerAntiStuck,
+                        testTag = "auto_check_towerAntiStuck"
+                    ) { draft = draft.copy(towerAntiStuck = it) }
+                    if (draft.towerAntiStuck) {
+                        AutoNumberRow(
+                            label = "Thời gian nghỉ kẹt Tháp",
+                            value = towerStuckCdText,
+                            suffix = "phút (2–180)",
+                            max = AutoConfig.TOWER_STUCK_CD_MAX,
+                            testTag = "auto_num_towerStuckCd"
+                        ) { towerStuckCdText = it }
+                    }
                     AutoCheckRow("Nhận quà Điểm danh + Mốc cấp", draft.qua) {
                         draft = draft.copy(qua = it)
                     }

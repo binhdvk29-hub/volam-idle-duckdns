@@ -1722,6 +1722,29 @@ window.__VLM_GAME_STATE__ = {
       qua: qua,
       invCount: invCount,
       invMax: invMax,
+      characterId: String(o.characterId || ""),
+      towerBest: safe(function () {
+        const p = typeof Q === "function" ? Q() : null;
+        return Math.max(0, Math.floor(Number(p && p.stat && p.stat.towerBest) || 0));
+      }, 0),
+      towerCurFloor: safe(function () {
+        return (typeof l !== "undefined" && l && l.tower && Number.isFinite(Number(l.tower.floor)))
+          ? Math.max(0, Math.floor(Number(l.tower.floor)))
+          : 0;
+      }, 0),
+      towerEnemyHpPct: safe(function () {
+        if (typeof l === "undefined" || !l || !l.tower || !Array.isArray(l.enemies)) return -1;
+        let hpSum = 0, maxSum = 0;
+        for (const e of l.enemies) {
+          if (!e || e.dead) continue;
+          const mx = Number(e.max) || Number(e.hpMax) || 0;
+          if (mx > 0) {
+            maxSum += mx;
+            hpSum += Math.max(0, Number(e.hp) || 0);
+          }
+        }
+        return maxSum > 0 ? Math.max(0, Math.min(100, Math.round((hpSum / maxSum) * 100))) : -1;
+      }, -1),
       pendingTx: pendingTx,
       rewardBusy: rewardBusy,
       storageFrozen: storageFrozen,
@@ -2773,35 +2796,9 @@ var __vlmRestoreScrolls = function (saved) {
             patched = patched.replace(pInvAnchor, pInvRepl)
         }
 
-        val tradeApiAnchor =
-            "var localTradeApi = async function (url, options) {\n" +
-            "  const attempts = options && options.method === \"POST\" ? 2 : 1;\n" +
-            "  for (let attempt = 0; attempt < attempts; attempt++) {\n" +
-            "    let response;\n" +
-            "    try {\n" +
-            "      response = await fetch(url, {\n" +
-            "        cache: \"no-store\",\n" +
-            "        credentials: \"same-origin\",\n" +
-            "        signal: AbortSignal.timeout(10000),\n" +
-            "        ...options,\n" +
-            "      });\n" +
-            "    } catch (error) {\n" +
-            "      if (attempt + 1 < attempts) continue;\n" +
-            "      const message = error && error.name === \"TimeoutError\" ? \"Máy chủ phản hồi quá chậm\" : String(error && error.message || error);\n" +
-            "      throw Object.assign(new Error(message), { uncertain: !!(options && options.method === \"POST\") });\n" +
-            "    }\n" +
-            "    let result;\n" +
-            "    try {\n" +
-            "      result = await response.json();\n" +
-            "    } catch {\n" +
-            "      throw Object.assign(new Error(\"Phản hồi máy chủ không hợp lệ.\"), { uncertain: !!(options && options.method === \"POST\") });\n" +
-            "    }\n" +
-            "    if (!response.ok)\n" +
-            "      throw Object.assign(new Error(result.error || `HTTP ${'$'}{response.status}`), { uncertain: response.status >= 500 });\n" +
-            "    return result;\n" +
-            "  }\n" +
-            "  throw new Error(\"Không thể kết nối máy chủ.\");\n" +
-            "};"
+        val tradeApiRegex = Regex(
+            """var localTradeApi = async function \(url, options\) \{[\s\S]*?throw new Error\("Không thể kết nối máy chủ\."\);\n\};"""
+        )
         val tradeApiRepl =
             "var localTradeApi = async function (url, options) {\n" +
             "  const isPost = Boolean(options && options.method === \"POST\");\n" +
@@ -2842,13 +2839,15 @@ var __vlmRestoreScrolls = function (saved) {
             "      throw Object.assign(new Error(\"Phản hồi máy chủ không hợp lệ.\"), { uncertain: isPost });\n" +
             "    }\n" +
             "    if (!response.ok)\n" +
-            "      throw Object.assign(new Error(result.error || `HTTP ${'$'}{response.status}`), { uncertain: response.status >= 500 });\n" +
+            "      throw Object.assign(new Error(result.error || `HTTP ${'$'}{response.status}`),\n" +
+            "        { uncertain: response.status >= 500, status: response.status });\n" +
             "    return result;\n" +
             "  }\n" +
             "  throw new Error(\"Không thể kết nối máy chủ.\");\n" +
             "};"
-        if (patched.contains(tradeApiAnchor)) {
-            patched = patched.replace(tradeApiAnchor, tradeApiRepl)
+        val tradeApiMatch = tradeApiRegex.find(patched)
+        if (tradeApiMatch != null) {
+            patched = patched.replaceRange(tradeApiMatch.range, tradeApiRepl)
         }
 
         val flushAnchor = "    if (!retry && !sourceBatchId) await storage.flush();"

@@ -329,7 +329,7 @@ fun SidebarView(
                     }
                     StatRow(label = "🧧 Đại Hồng Bao", value = activeStats.daiHongBao, valueColor = Color(0xFFF87171))
                     StatRow(label = "🧧 Hồng Bao", value = activeStats.hongBao, valueColor = Color(0xFFFCA5A5))
-                    StatRow(label = "👹 Boss HK đã hạ", value = activeStats.bossHoangKim, valueColor = Color(0xFFFDE047))
+                    StatRow(label = "🐉 Boss HK TG", value = "12h & 22h", valueColor = Color(0xFFFDE047))
                     StatRow(label = "📜 Dã Tẩu", value = activeStats.daTauQuest, valueColor = Color(0xFF86EFAC))
                     StatRow(label = "💎 KNB", value = knbDisplay, valueColor = Color(0xFFD4AF5E))
                 }
@@ -659,8 +659,7 @@ private fun EventCountdownBanner() {
         return if (h > 0) "${h}h${"%02d".format(m)}m" else "${m}m"
     }
 
-    val tgText = nextLabel(listOf(Triple(12, 0, 35), Triple(20, 0, 35)))
-    val hkText = nextLabel(listOf(Triple(12, 0, 20), Triple(15, 30, 20), Triple(19, 30, 20), Triple(22, 0, 20)))
+    val bossText = nextLabel(listOf(Triple(12, 0, 30), Triple(22, 0, 30)))
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -669,7 +668,7 @@ private fun EventCountdownBanner() {
         border = BorderStroke(1.dp, Color(0xFF5A4929))
     ) {
         Text(
-            text = "🐉 Boss TG: $tgText  •  👹 Boss HK: $hkText",
+            text = "🐉 Boss HK Thế Giới (12h & 22h): $bossText",
             color = Color(0xFFF2D18C),
             fontSize = 9.5.sp,
             fontWeight = FontWeight.SemiBold,

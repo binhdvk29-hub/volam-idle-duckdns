@@ -123,7 +123,12 @@ data class AutoConfig(
     val evChristmasTree: Boolean = false,
     val autoRewards: Boolean = false,
     val doAssassinBoat: Boolean = true,
-    val worldBossHk: Boolean = true
+    val worldBossHk: Boolean = true,
+    val autoCloseIdleSec: Int = 0,
+    val towerDailyLimit: Int = 0,
+    val towerAfterLimitMode: String = "farm",
+    val towerAntiStuck: Boolean = false,
+    val towerStuckCooldownMin: Int = 10
 ) {
     fun toJson(): JSONObject {
         val o = JSONObject()
@@ -175,6 +180,11 @@ data class AutoConfig(
         o.put("autoRewards", autoRewards)
         o.put("doAssassinBoat", doAssassinBoat)
         o.put("worldBossHk", worldBossHk)
+        o.put("autoCloseIdleSec", clampAutoCloseIdleSec(autoCloseIdleSec))
+        o.put("towerDailyLimit", clampTowerDailyLimit(towerDailyLimit))
+        o.put("towerAfterLimitMode", normalizeTowerAfterLimitMode(towerAfterLimitMode))
+        o.put("towerAntiStuck", towerAntiStuck)
+        o.put("towerStuckCooldownMin", clampTowerStuckCooldownMin(towerStuckCooldownMin))
 
         return o
     }
@@ -226,6 +236,10 @@ data class AutoConfig(
         const val BUY_QTY_MIN = 1
         const val BUY_QTY_MAX = 100
         const val LDT_QTY_MAX = 100
+        const val AUTO_CLOSE_IDLE_MAX = 300
+        const val TOWER_DAILY_LIMIT_MAX = 50_000
+        const val TOWER_STUCK_CD_MIN = 2
+        const val TOWER_STUCK_CD_MAX = 180
 
         const val ORBIT_AUTO = "AUTO"
         const val ORBIT_MELEE = "MELEE"
@@ -253,6 +267,14 @@ data class AutoConfig(
         fun clampBuyQty(v: Int): Int = v.coerceIn(BUY_QTY_MIN, BUY_QTY_MAX)
 
         fun clampLdtQty(v: Int): Int = v.coerceIn(0, LDT_QTY_MAX)
+
+        fun clampAutoCloseIdleSec(v: Int): Int = v.coerceIn(0, AUTO_CLOSE_IDLE_MAX)
+
+        fun clampTowerDailyLimit(v: Int): Int = v.coerceIn(0, TOWER_DAILY_LIMIT_MAX)
+
+        fun normalizeTowerAfterLimitMode(raw: String?): String = if (raw?.trim()?.lowercase() == "keep") "keep" else "farm"
+
+        fun clampTowerStuckCooldownMin(v: Int): Int = v.coerceIn(TOWER_STUCK_CD_MIN, TOWER_STUCK_CD_MAX)
 
         fun normalizeThapAfterMode(raw: String?): String {
             return when (raw?.trim()?.uppercase()) {
@@ -627,7 +649,12 @@ data class AutoConfig(
                 evChristmasTree = o.optBoolean("evChristmasTree", DEF.evChristmasTree),
                 autoRewards = o.optBoolean("autoRewards", DEF.autoRewards),
                 doAssassinBoat = o.optBoolean("doAssassinBoat", DEF.doAssassinBoat),
-                worldBossHk = o.optBoolean("worldBossHk", DEF.worldBossHk)
+                worldBossHk = o.optBoolean("worldBossHk", DEF.worldBossHk),
+                autoCloseIdleSec = clampAutoCloseIdleSec(o.optInt("autoCloseIdleSec", DEF.autoCloseIdleSec)),
+                towerDailyLimit = clampTowerDailyLimit(o.optInt("towerDailyLimit", DEF.towerDailyLimit)),
+                towerAfterLimitMode = normalizeTowerAfterLimitMode(o.optString("towerAfterLimitMode", DEF.towerAfterLimitMode)),
+                towerAntiStuck = o.optBoolean("towerAntiStuck", DEF.towerAntiStuck),
+                towerStuckCooldownMin = clampTowerStuckCooldownMin(o.optInt("towerStuckCooldownMin", DEF.towerStuckCooldownMin))
             )
         }
 
@@ -647,7 +674,7 @@ class GameAutoPilot(
         private const val TICK_MS = 25_000L
         private const val FULL_EVERY = 5L
         private const val SWEEP_7M_MS = 7L * 60L * 1000L
-        const val SCRIPT_VER = "vlmauto-113"
+        const val SCRIPT_VER = "vlmauto-114"
         const val KNB_NGAY_MAX = 1000
     }
 
@@ -1183,7 +1210,8 @@ class GameAutoPilot(
     ttlMua: false, tt2: true, tt2Mua: false, pb: true, afterDailyEnabled: false, afterDailyFarm: false, farmMap: '', tbk: false, thap: false, thapAfterMode: 'NORMAL', thapNeDon: false, thapNeDonStyle: 'AUTO', thapMainSkill: '', qht: false, qhtMua: false,
     targetPriority: 'near', antiLagCorner: true, antiLagDelaySec: 12, ttlBuyQty: 1, tt2BuyQty: 1, qhtBuyQty: 1,
     evChristmasCheckIn: false, evChristmasEscort: false, evChristmasBoss: false, evChristmasTree: false,
-    autoRewards: false, doAssassinBoat: true };
+    autoRewards: false, doAssassinBoat: true,
+    autoCloseIdleSec: 0, towerDailyLimit: 0, towerAfterLimitMode: 'farm', towerAntiStuck: false, towerStuckCooldownMin: 10 };
 
   var A = {
     cfg: Object.assign({}, DEF, CFG0 || {}),
@@ -1617,6 +1645,14 @@ class GameAutoPilot(
         dayClear('ldtMuaDone');
         delete A.cool.ldt;
       }
+      var rawIdleClose = parseInt(A.cfg.autoCloseIdleSec, 10);
+      A.cfg.autoCloseIdleSec = isNaN(rawIdleClose) ? 0 : Math.min(300, Math.max(0, rawIdleClose));
+      var rawTdl = parseInt(A.cfg.towerDailyLimit, 10);
+      A.cfg.towerDailyLimit = isNaN(rawTdl) ? 0 : Math.min(50000, Math.max(0, rawTdl));
+      A.cfg.towerAfterLimitMode = String(A.cfg.towerAfterLimitMode || '').toLowerCase().trim() === 'keep' ? 'keep' : 'farm';
+      A.cfg.towerAntiStuck = !!A.cfg.towerAntiStuck;
+      var rawTsc = parseInt(A.cfg.towerStuckCooldownMin, 10);
+      A.cfg.towerStuckCooldownMin = isNaN(rawTsc) ? 10 : Math.min(180, Math.max(2, rawTsc));
       window.__VLM_TARGET_PRIO__ = A.cfg.targetPriority;
       if (A.cfg.on) window.__vlmUserManualOff = false;
       var hasTowerOrbit = !!(A.cfg.thapNeDon || (A.cfg.afterDailyEnabled && A.cfg.thap && !A.cfg.afterDailyFarm));
@@ -2060,6 +2096,12 @@ class GameAutoPilot(
 
   async function closeStaleModalIfNeeded() {
     try {
+      var rawIdleSec = parseInt(A.cfg.autoCloseIdleSec, 10);
+      var idleSec = isNaN(rawIdleSec) ? 0 : Math.min(300, Math.max(0, rawIdleSec));
+      if (idleSec <= 0) {
+        A.staleModalSince = 0;
+        return false;
+      }
       var md = document.getElementById('modal');
       if (!md || md.classList.contains('hidden')) {
         A.staleModalSince = 0;
@@ -2082,7 +2124,7 @@ class GameAutoPilot(
         A.staleModalSince = now;
         return false;
       }
-      if (now - A.staleModalSince >= 12000) {
+      if (now - A.staleModalSince >= idleSec * 1000) {
         A.staleModalSince = 0;
         await closeModalCleanly(md);
         if (ready('stale_modal_note', 60000)) {
@@ -8378,17 +8420,86 @@ class GameAutoPilot(
     }
     // Thu tu: Neu Chi Leo Thap -> 'tower'.
     // Nguoc lai: (1) Da Tau, Sat Thu / PLD -> (2) Pho Ban -> (3) Thien Bao Kho -> (4) Luyen Cong hoac Leo Thap
-    var want = forceOnlyTower
+    var towerLimitVal = Math.max(0, parseInt(A.cfg.towerDailyLimit, 10) || 0);
+    var curBestFlNow = Math.max(Number(liveTop && liveTop.towerBest) || 0, Number(liveTop && liveTop.towerCurFloor) || 0);
+    var vnDayTower = vnDay();
+    var tdKeyAndroid = 'vlm_tower_daily_v1_' + String((liveTop && liveTop.characterId) || 'default');
+    var tdObj = { date: vnDayTower, startFloor: curBestFlNow };
+    try {
+      var rawTdA = localStorage.getItem(tdKeyAndroid);
+      if (rawTdA) {
+        var parsedTdA = JSON.parse(rawTdA);
+        if (parsedTdA && parsedTdA.date === vnDayTower && Number(parsedTdA.startFloor) > 0) tdObj = parsedTdA;
+      }
+    } catch (eTdR) {}
+    if (curBestFlNow > 0 && (!tdObj.startFloor || tdObj.startFloor <= 0 || curBestFlNow < tdObj.startFloor)) {
+      tdObj.startFloor = curBestFlNow;
+    }
+    try { localStorage.setItem(tdKeyAndroid, JSON.stringify(tdObj)); } catch (eTdW) {}
+    var towerTodayCnt = (curBestFlNow > 0 && tdObj.startFloor > 0) ? Math.max(0, curBestFlNow - tdObj.startFloor) : 0;
+    var reachedTowerLimit = Boolean(
+      (afterTowerActive || forceOnlyTower) &&
+      towerLimitVal > 0 &&
+      towerTodayCnt >= towerLimitVal &&
+      A.cfg.towerAfterLimitMode !== 'keep'
+    );
+    if (A.towerStuckUntil > 0 && (lv > (A.towerStuckLvl | 0) || now >= A.towerStuckUntil)) {
+      A.towerStuckUntil = 0;
+      A.towerStuckDeaths = 0;
+      A.towerStuckSince = 0;
+      A.towerMinEnemyHpPct = 101;
+      A.towerNoDmgSince = 0;
+    }
+    var inTowerStuckCd = Boolean(A.cfg.towerAntiStuck && A.towerStuckUntil > now);
+    if (A.cfg.towerAntiStuck && (afterTowerActive || forceOnlyTower) && !inTowerStuckCd && !reachedTowerLimit && inTowerRightNow && !I.dead) {
+      var curFlChk = (Number(liveTop && liveTop.towerCurFloor) || 0) > 0 ? Number(liveTop.towerCurFloor) : curBestFlNow;
+      if (!A.towerStuckSince || curFlChk !== A.towerStuckFloor) {
+        A.towerStuckFloor = curFlChk;
+        A.towerStuckSince = now;
+        A.towerStuckDeaths = 0;
+        A.towerMinEnemyHpPct = 101;
+        A.towerNoDmgSince = now;
+      }
+      var hpPctA = (liveTop && typeof liveTop.towerEnemyHpPct === 'number' && isFinite(liveTop.towerEnemyHpPct)) ? liveTop.towerEnemyHpPct : -1;
+      if ((liveTop && liveTop.enemyCount <= 0) || I.dead || (liveTop && liveTop.inTransition)) {
+        A.towerNoDmgSince = now;
+      } else if (hpPctA >= 0 && ((A.towerMinEnemyHpPct || 101) > 100 || hpPctA <= A.towerMinEnemyHpPct - 2)) {
+        A.towerMinEnemyHpPct = hpPctA;
+        A.towerNoDmgSince = now;
+      }
+      var maxFlMin = curFlChk >= 6000 ? 35 : (curFlChk >= 3000 ? 25 : (curFlChk >= 1000 ? 15 : 8));
+      var stuckNoDmg = hpPctA >= 0 && A.towerNoDmgSince > 0 && (now - A.towerNoDmgSince >= 3 * 60000);
+      var bossLowHp = hpPctA >= 0 && hpPctA < 20 && (now - (A.towerNoDmgSince || 0) < 90000);
+      var stuckTime = A.towerStuckSince > 0 && (now - A.towerStuckSince >= maxFlMin * 60000) && !bossLowHp;
+      if ((A.towerStuckDeaths | 0) >= 3 || stuckNoDmg || stuckTime) {
+        var cdMinA = Math.min(180, Math.max(2, parseInt(A.cfg.towerStuckCooldownMin, 10) || 10));
+        A.towerStuckUntil = now + cdMinA * 60000;
+        A.towerStuckLvl = lv;
+        inTowerStuckCd = true;
+        note('🛡️ Kẹt Tháp tầng ' + curFlChk + ' → rút ra nghỉ ' + cdMinA + 'p');
+        A.towerStuckDeaths = 0;
+        A.towerStuckSince = 0;
+        A.towerMinEnemyHpPct = 101;
+        A.towerNoDmgSince = 0;
+      }
+    } else if (A.cfg.towerAntiStuck && (afterTowerActive || forceOnlyTower) && inTowerRightNow && I.dead && !A.towerLastDead) {
+      A.towerStuckDeaths = (A.towerStuckDeaths | 0) + 1;
+    }
+    A.towerLastDead = !!I.dead;
+
+    var want = (forceOnlyTower && !reachedTowerLimit && !inTowerStuckCd)
       ? 'tower'
-      : ((dtCon || stCon || pldCon)
-          ? 'quest'
-          : (pbCon
-              ? 'dg'
-              : (tbkCon
-                  ? 'tbk'
-                  : (afterFarmActive
-                      ? 'farm'
-                      : (afterTowerActive ? 'tower' : null)))));
+      : ((forceOnlyTower && (reachedTowerLimit || inTowerStuckCd))
+          ? 'farm'
+          : ((dtCon || stCon || pldCon)
+              ? 'quest'
+              : (pbCon
+                  ? 'dg'
+                  : (tbkCon
+                      ? 'tbk'
+                      : (afterFarmActive
+                          ? 'farm'
+                          : (afterTowerActive ? ((reachedTowerLimit || inTowerStuckCd) ? 'farm' : 'tower') : null))))));
     var prev = prevGet();
 
     if (want === 'tower' && (inTowerRightNow || mode === 'tower')) {
